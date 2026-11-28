@@ -63,8 +63,11 @@ import {
   Flame,
   Home,
   Lock,
+  Mic,
+  MicOff,
   Pause,
   Play,
+  Radio,
   RotateCcw,
   Sun,
   Trophy,
@@ -82,6 +85,8 @@ interface GameHudProps {
   isAnimatingBall: boolean;
   aiThinking: boolean;
   muted: boolean;
+  voiceCommentaryEnabled: boolean;
+  isSpeakingCommentary: boolean;
   selectedDeliveryType: DeliveryType;
   selectedDeliveryLength: DeliveryLength;
   selectedPaceSpeedKph: number;
@@ -111,6 +116,8 @@ interface GameHudProps {
   onProceedToNewDay: () => void;
   onContinueNewDay: () => void;
   onToggleMute: () => void;
+  onToggleVoiceCommentary: () => void;
+  onSpeakLatestCommentary: () => void;
   onTogglePause: () => void;
   onStartNextInnings: () => void;
   onPlayAgain: () => void;
@@ -146,6 +153,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   isAnimatingBall,
   aiThinking,
   muted,
+  voiceCommentaryEnabled,
+  isSpeakingCommentary,
   selectedDeliveryType,
   selectedDeliveryLength,
   selectedPaceSpeedKph,
@@ -175,6 +184,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onProceedToNewDay,
   onContinueNewDay,
   onToggleMute,
+  onToggleVoiceCommentary,
+  onSpeakLatestCommentary,
   onTogglePause,
   onStartNextInnings,
   onPlayAgain,
@@ -414,6 +425,31 @@ export const GameHud: React.FC<GameHudProps> = ({
                   className="w-8 h-8 land:w-7 land:h-7 rounded-md bg-[#0d1936] border border-cyan-500/35 hover:border-cyan-300 flex items-center justify-center text-cyan-200 cursor-pointer"
                 >
                   <Users className="w-4 h-4 land:w-3.5 land:h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-testid="toggle-voice-commentary-btn"
+                  aria-label={voiceCommentaryEnabled ? 'Disable voice commentary' : 'Enable voice commentary'}
+                  aria-pressed={voiceCommentaryEnabled}
+                  title={voiceCommentaryEnabled ? 'Voice Commentary: ON' : 'Voice Commentary: OFF'}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onToggleVoiceCommentary();
+                  }}
+                  className={`w-8 h-8 land:w-7 land:h-7 rounded-md border flex items-center justify-center cursor-pointer transition-colors ${
+                    voiceCommentaryEnabled && !muted
+                      ? isSpeakingCommentary
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
+                        : 'bg-[#0d1936] border-cyan-500/50 hover:border-cyan-300 text-cyan-200'
+                      : 'bg-[#0d1936] border-slate-700 hover:border-slate-500 text-slate-400'
+                  }`}
+                >
+                  {voiceCommentaryEnabled && !muted ? (
+                    <Mic className="w-4 h-4 land:w-3.5 land:h-3.5" />
+                  ) : (
+                    <MicOff className="w-4 h-4 land:w-3.5 land:h-3.5" />
+                  )}
                 </button>
                 <button
                   type="button"
@@ -741,6 +777,30 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {entry.outcomeSymbol}
               </span>
               <span className="flex-1 land:truncate">{entry.text}</span>
+              {idx === 0 && (
+                <button
+                  type="button"
+                  tabIndex={-1}
+                  data-testid="replay-commentary-btn"
+                  aria-label="Speak latest commentary"
+                  title={muted ? 'Unmute audio to hear commentary' : 'Speak latest commentary'}
+                  disabled={muted}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    onSpeakLatestCommentary();
+                  }}
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono-num font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-40 ${
+                    isSpeakingCommentary
+                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
+                      : voiceCommentaryEnabled && !muted
+                      ? 'bg-[#0e1f45] border-cyan-500/40 hover:border-cyan-300 text-cyan-300'
+                      : 'bg-[#0b1530] border-slate-700 text-slate-400'
+                  }`}
+                >
+                  <Radio className={`w-2.5 h-2.5 ${isSpeakingCommentary ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                  <span className="hidden sm:inline">{isSpeakingCommentary ? 'On Air' : 'Call'}</span>
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -2176,31 +2236,33 @@ export const GameHud: React.FC<GameHudProps> = ({
           aria-label="Match Result"
           className="pointer-events-auto fixed inset-0 z-30 bg-[#020612]/90 flex items-center justify-center p-3 sm:p-4 land:p-2"
         >
-          <div className="w-full max-w-lg lg:max-w-4xl land:max-w-4xl max-h-[92dvh] land:max-h-[94dvh] overflow-y-auto rounded-xl bg-[#0b1530] border border-amber-400/70 p-4 sm:p-6 land:p-3 text-center">
-            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] land:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-4 lg:gap-5 land:gap-3 items-start lg:items-center land:items-center">
-              <div className="space-y-4 land:space-y-2">
-                <div className="mx-auto w-14 h-14 land:w-8 land:h-8 rounded-full bg-amber-400/15 border border-amber-400/50 flex items-center justify-center">
-                  <Trophy className="w-8 h-8 land:w-4 land:h-4 text-amber-400" aria-hidden="true" />
+          <div className="w-full max-w-lg lg:max-w-4xl land:max-w-4xl max-h-[92dvh] land:max-h-[94dvh] overflow-y-auto rounded-xl bg-[#0b1530] border border-amber-400/70 p-4 sm:p-6 land:p-2.5 text-center">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] land:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-4 lg:gap-5 land:gap-2.5 items-start lg:items-center land:items-start">
+              <div className="space-y-4 land:space-y-1.5">
+                <div className="flex flex-col land:flex-row items-center justify-center gap-1.5 land:gap-2">
+                  <div className="mx-auto land:mx-0 w-14 h-14 land:w-7 land:h-7 rounded-full bg-amber-400/15 border border-amber-400/50 flex items-center justify-center shrink-0">
+                    <Trophy className="w-8 h-8 land:w-4 land:h-4 text-amber-400" aria-hidden="true" />
+                  </div>
+                  <h2 className="font-display text-3xl sm:text-4xl land:text-xl font-bold tracking-wider text-amber-400 leading-none">
+                    MATCH RESULT
+                  </h2>
                 </div>
-                <h2 className="font-display text-3xl sm:text-4xl land:text-2xl font-bold tracking-wider text-amber-400">
-                  MATCH RESULT
-                </h2>
                 <p className="text-sm sm:text-base land:text-xs font-semibold text-cyan-300">
                   {match.resultSummary}
                 </p>
 
-                <div className="grid grid-cols-2 gap-3 land:gap-2 text-left">
+                <div className="grid grid-cols-2 gap-3 land:gap-1.5 text-left">
                   {playedInningsList.map(({ num, inn }) => (
-                    <div key={num} className="p-3 land:p-2 rounded-lg bg-[#070f24] border border-cyan-500/30">
-                      <div className="text-xs text-slate-400">
+                    <div key={num} className="p-3 land:p-1.5 rounded-lg bg-[#070f24] border border-cyan-500/30">
+                      <div className="text-xs land:text-[10px] text-slate-400">
                         {getTeamById(inn.battingTeamId).code} ({num}
                         {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn)
                       </div>
-                      <div className="font-display font-mono-num text-2xl land:text-xl font-bold text-white">
+                      <div className="font-display font-mono-num text-2xl land:text-lg font-bold text-white leading-tight">
                         {inn.runs}/{inn.wickets}
                         {inn.declared ? 'd' : ''}
                       </div>
-                      <div className="text-[11px] font-mono-num text-slate-400">
+                      <div className="text-[11px] land:text-[10px] font-mono-num text-slate-400">
                         {formatOvers(inn.ballsBowled)} ov
                       </div>
                     </div>
@@ -2210,18 +2272,39 @@ export const GameHud: React.FC<GameHudProps> = ({
                 {playerOfTheMatch ? (
                   <div
                     data-testid="potm-award-card"
-                    className="p-3.5 land:p-2.5 rounded-lg bg-[#070f24] border border-amber-400/55 space-y-2.5 land:space-y-1.5 text-left"
+                    className="p-3 sm:p-3.5 land:p-2 rounded-lg bg-gradient-to-br from-[#0e1b3d] via-[#070f24] to-[#131d36] border border-amber-400/80 shadow-[0_0_24px_rgba(250,204,21,0.18)] space-y-2.5 land:space-y-1.5 text-left"
                   >
-                    <div className="flex items-center justify-between gap-2.5">
-                      <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <div
+                        data-testid="potm-highlight-badge"
+                        className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-0.5 sm:py-1 land:py-0.5 rounded-md bg-amber-400/20 border border-amber-400/75 text-amber-200 font-mono-num text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider shadow-[0_0_12px_rgba(250,204,21,0.22)] whitespace-nowrap"
+                      >
+                        <Award className="w-3.5 h-3.5 text-amber-300 shrink-0" aria-hidden="true" />
+                        <span>Player of the Match</span>
+                        {playerOfTheMatch.roleTag && (
+                          <span className="px-1 py-0.5 rounded bg-amber-300/20 border border-amber-300/40 text-amber-100 text-[8.5px] sm:text-[9px]">
+                            {playerOfTheMatch.roleTag}
+                          </span>
+                        )}
+                      </div>
+
+                      <div
+                        data-testid="potm-impact-points"
+                        className="px-1.5 sm:px-2 py-0.5 rounded-md bg-[#0d1c3d] border border-amber-400/50 font-mono-num text-[10px] sm:text-[11px] font-bold text-amber-300 tabular-nums whitespace-nowrap shrink-0"
+                      >
+                        {playerOfTheMatch.points.toFixed(1)} PTS
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
                         <TeamBadge team={getTeamById(playerOfTheMatch.teamId, teamCtx)} size="sm" />
                         <div className="min-w-0">
-                          <div className="inline-flex items-center gap-1 text-[10px] font-mono-num font-bold uppercase tracking-widest text-amber-300">
-                            <Award className="w-3 h-3 text-amber-400" aria-hidden="true" />
-                            Player of the Match
-                          </div>
                           <div className="text-base land:text-sm font-bold text-white truncate">
                             {playerOfTheMatch.playerName}
+                          </div>
+                          <div className="text-[11px] land:text-[10px] font-mono-num text-slate-300 leading-tight">
+                            {playerOfTheMatch.summary}
                           </div>
                         </div>
                       </div>
@@ -2229,13 +2312,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                         type="button"
                         data-testid="open-awards-modal-btn"
                         onClick={() => setShowAwardsModal(true)}
-                        className="px-2.5 py-1.5 land:py-1 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono-num text-[11px] land:text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0 whitespace-nowrap"
+                        className="px-2 sm:px-2.5 py-1.5 land:py-1 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono-num text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0 whitespace-nowrap"
                       >
                         Full Awards ▶
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2 text-center font-mono-num">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 land:grid-cols-4 gap-2 text-center font-mono-num">
                       <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
                         <div className="text-[9px] uppercase tracking-wider text-slate-400">Runs</div>
                         <div className="text-sm land:text-xs font-bold text-amber-300 tabular-nums">
@@ -2253,6 +2336,18 @@ export const GameHud: React.FC<GameHudProps> = ({
                           {(playerOfTheMatch.ballsBowled ?? 0) > 0
                             ? `-${playerOfTheMatch.runsConceded ?? 0}`
                             : ''}
+                        </div>
+                      </div>
+                      <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
+                        <div className="text-[9px] uppercase tracking-wider text-slate-400">Economy</div>
+                        <div
+                          data-testid="potm-result-economy"
+                          className="text-sm land:text-xs font-bold text-emerald-300 tabular-nums"
+                        >
+                          {playerOfTheMatch.economy !== null &&
+                          playerOfTheMatch.economy !== undefined
+                            ? playerOfTheMatch.economy.toFixed(2)
+                            : '—'}
                         </div>
                       </div>
                       <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">

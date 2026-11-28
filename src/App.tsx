@@ -45,6 +45,12 @@ import {
 import { soundFx } from './game/soundFx';
 import { getBattingHand, getBowlingStyle, getTeamById } from './game/teams';
 import {
+  buildCommentaryCue,
+  loadVoiceCommentaryEnabled,
+  saveVoiceCommentaryEnabled,
+  shouldSpeakCommentaryEntry,
+} from './game/voiceCommentary';
+import {
   applyMatchOutcomeToTournament,
   combinePlayerStatRecords,
   createTournament,
@@ -246,15 +252,36 @@ export default function App() {
     DRS_TIME_LIMIT_SEC
   );
   const [muted, setMuted] = useState(false);
+  const [voiceCommentaryEnabled, setVoiceCommentaryEnabled] = useState<boolean>(() =>
+    loadVoiceCommentaryEnabled()
+  );
+  const [isSpeakingCommentary, setIsSpeakingCommentary] = useState(false);
 
   const pendingResolutionRef = useRef<DeliveryResolution | null>(null);
   const timersRef = useRef<number[]>([]);
   const animCounterRef = useRef(0);
+  const lastSpokenLogIdRef = useRef<number | null>(
+    shouldAutoResume && initialSavedSession
+      ? initialSavedSession.match.commentaryLog[0]?.id ?? null
+      : null
+  );
+  const lastSpokenDeliveryTextRef = useRef<string | null>(null);
+  const lastSpokenMilestoneKeyRef = useRef<string | null>(null);
+  const lastSpokenResultRef = useRef<string | null>(null);
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
     timersRef.current = [];
   }, []);
+
+  useEffect(() => {
+    soundFx.commentaryEnabled = voiceCommentaryEnabled;
+    soundFx.setSpeechListener(setIsSpeakingCommentary);
+    return () => {
+      soundFx.setSpeechListener(null);
+      soundFx.stopCommentary();
+    };
+  }, [voiceCommentaryEnabled]);
 
   useEffect(() => {
     return () => clearTimers();
@@ -531,11 +558,26 @@ export default function App() {
         setLastOutcomeBanner({ id, resolution });
       }, contactDelayMs);
 
+      const voiceTimer = window.setTimeout(() => {
+        if (!soundFx.muted && soundFx.commentaryEnabled) {
+          const cue = buildCommentaryCue({
+            text: resolution.commentary,
+            isWicket: resolution.isWicket,
+            isBoundary: resolution.isBoundaryFour || resolution.isBoundarySix,
+            outcomeSymbol: resolution.ballSymbol,
+            eventKind: 'delivery',
+          });
+          if (soundFx.speakCommentary(cue)) {
+            lastSpokenDeliveryTextRef.current = resolution.commentary;
+          }
+        }
+      }, contactDelayMs + 160);
+
       const bannerClear = window.setTimeout(() => {
         setLastOutcomeBanner((cur) => (cur?.id === id ? null : cur));
       }, contactDelayMs + 1550);
 
-      timersRef.current.push(contactTimer, bannerClear);
+      timersRef.current.push(contactTimer, voiceTimer, bannerClear);
     },
     [match?.weatherCondition, match?.pendingDlsPopup]
   );
@@ -886,10 +928,140 @@ export default function App() {
     });
   }, []);
 
+  const handleToggleVoiceCommentary = useCallback(() => {
+    setVoiceCommentaryEnabled((prev) => {
+      const next = !prev;
+      soundFx.commentaryEnabled = next;
+      saveVoiceCommentaryEnabled(next);
+      if (!next) {
+        soundFx.stopCommentary();
+      } else if (!soundFx.muted && match?.commentaryLog[0]) {
+        const latest = match.commentaryLog[0];
+        soundFx.speakCommentary(
+          buildCommentaryCue({
+            text: latest.text,
+            isWicket: latest.isWicket,
+            isBoundary: latest.isBoundary,
+            outcomeSymbol: latest.outcomeSymbol,
+          }),
+          { force: true }
+        );
+      }
+      return next;
+    });
+  }, [match?.commentaryLog]);
+
+  const handleSpeakLatestCommentary = useCallback(() => {
+    const latest = match?.commentaryLog[0];
+    if (!latest || muted) return;
+    soundFx.speakCommentary(
+      buildCommentaryCue({
+        text: latest.text,
+        isWicket: latest.isWicket,
+        isBoundary: latest.isBoundary,
+        outcomeSymbol: latest.outcomeSymbol,
+      }),
+      { force: true }
+    );
+  }, [match?.commentaryLog, muted]);
+
   const handleTogglePause = useCallback(() => {
     soundFx.playClick();
-    setMatch((prev) => (prev ? { ...prev, isPaused: !prev.isPaused } : prev));
+    setMatch((prev) => {
+      if (!prev) return prev;
+      const nextPaused = !prev.isPaused;
+      if (nextPaused) {
+        soundFx.stopCommentary();
+      }
+      return { ...prev, isPaused: nextPaused };
+    });
   }, []);
+
+  // Speak non-delivery commentary updates, milestones, and match result summaries
+  const latestLogEntry = match?.commentaryLog[0];
+  const activeMilestone = match?.pendingMilestonePopup;
+  const activeMatchResult =
+    screen === 'result' && match?.matchComplete ? match.resultSummary : null;
+
+  useEffect(() => {
+    if (
+      muted ||
+      !voiceCommentaryEnabled ||
+      match?.isPaused ||
+      (screen !== 'playing' && screen !== 'inningsBreak' && screen !== 'result')
+    ) {
+      soundFx.stopCommentary();
+      return;
+    }
+
+    if (activeMilestone) {
+      const mKey = `${activeMilestone.kind}:${activeMilestone.playerName}:${activeMilestone.subtitle}`;
+      if (lastSpokenMilestoneKeyRef.current !== mKey) {
+        lastSpokenMilestoneKeyRef.current = mKey;
+        soundFx.playMilestoneFanfare();
+        soundFx.speakCommentary(
+          buildCommentaryCue({
+            text: `${activeMilestone.title} ${activeMilestone.playerName}, ${activeMilestone.subtitle}`,
+            eventKind: 'milestone',
+          })
+        );
+      }
+      return;
+    }
+
+    if (activeMatchResult) {
+      if (lastSpokenResultRef.current !== activeMatchResult) {
+        lastSpokenResultRef.current = activeMatchResult;
+        soundFx.speakCommentary(
+          buildCommentaryCue({
+            text: `Match complete! ${activeMatchResult}`,
+            eventKind: 'result',
+          })
+        );
+      }
+      return;
+    }
+
+    if (latestLogEntry) {
+      if (
+        lastSpokenDeliveryTextRef.current &&
+        latestLogEntry.text === lastSpokenDeliveryTextRef.current
+      ) {
+        lastSpokenLogIdRef.current = latestLogEntry.id;
+        lastSpokenDeliveryTextRef.current = null;
+        return;
+      }
+
+      if (
+        shouldSpeakCommentaryEntry({
+          enabled: voiceCommentaryEnabled,
+          muted,
+          isPaused: Boolean(match?.isPaused),
+          screen,
+          entryId: latestLogEntry.id,
+          lastSpokenEntryId: lastSpokenLogIdRef.current,
+        })
+      ) {
+        lastSpokenLogIdRef.current = latestLogEntry.id;
+        soundFx.speakCommentary(
+          buildCommentaryCue({
+            text: latestLogEntry.text,
+            isWicket: latestLogEntry.isWicket,
+            isBoundary: latestLogEntry.isBoundary,
+            outcomeSymbol: latestLogEntry.outcomeSymbol,
+          })
+        );
+      }
+    }
+  }, [
+    muted,
+    voiceCommentaryEnabled,
+    match?.isPaused,
+    screen,
+    latestLogEntry,
+    activeMilestone,
+    activeMatchResult,
+  ]);
 
   const handleStartNextInnings = useCallback(() => {
     soundFx.playClick();
@@ -997,11 +1169,16 @@ export default function App() {
 
   const handlePlayAgain = useCallback(() => {
     soundFx.playClick();
+    soundFx.stopCommentary();
     clearTimers();
     setIsAnimatingBall(false);
     setAiThinking(false);
     setLastOutcomeBanner(null);
     setPendingScreenAfterMilestone(null);
+    lastSpokenDeliveryTextRef.current = null;
+    lastSpokenMilestoneKeyRef.current = null;
+    lastSpokenResultRef.current = null;
+    lastSpokenLogIdRef.current = null;
     if (!match) return;
     const restarted = createInitialMatchState({
       mode: match.mode,
@@ -1026,6 +1203,7 @@ export default function App() {
 
   const handleReturnToTournament = useCallback(() => {
     soundFx.playClick();
+    soundFx.stopCommentary();
     clearTimers();
     setIsAnimatingBall(false);
     setAiThinking(false);
@@ -1051,6 +1229,7 @@ export default function App() {
 
   const handleExitToMenu = useCallback(() => {
     soundFx.playClick();
+    soundFx.stopCommentary();
     clearTimers();
     setIsAnimatingBall(false);
     setAiThinking(false);
@@ -1461,6 +1640,8 @@ export default function App() {
         isAnimatingBall={isAnimatingBall}
         aiThinking={aiThinking}
         muted={muted}
+        voiceCommentaryEnabled={voiceCommentaryEnabled}
+        isSpeakingCommentary={isSpeakingCommentary}
         selectedDeliveryType={selectedDeliveryType}
         selectedDeliveryLength={selectedDeliveryLength}
         selectedPaceSpeedKph={selectedPaceSpeedKph}
@@ -1500,6 +1681,8 @@ export default function App() {
         onProceedToNewDay={handleProceedToNewDay}
         onContinueNewDay={handleContinueNewDay}
         onToggleMute={handleToggleMute}
+        onToggleVoiceCommentary={handleToggleVoiceCommentary}
+        onSpeakLatestCommentary={handleSpeakLatestCommentary}
         onTogglePause={handleTogglePause}
         onStartNextInnings={handleStartNextInnings}
         onPlayAgain={handlePlayAgain}

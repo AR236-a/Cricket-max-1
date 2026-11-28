@@ -17,6 +17,70 @@ function formatOversCount(balls: number): string {
   return `${completed}.${rem}`;
 }
 
+export interface BattingImpactInput {
+  runs: number;
+  balls: number;
+  fours: number;
+  sixes: number;
+  format: MatchState['format'];
+}
+
+export function calculateBattingImpactPoints(input: BattingImpactInput): number {
+  const { runs, balls, fours, sixes, format } = input;
+  if (balls === 0 && runs === 0) return 0;
+
+  let pts = runs * 1.15 + fours * 1.0 + sixes * 2.0;
+  if (runs >= 200) pts += 45;
+  else if (runs >= 150) pts += 35;
+  else if (runs >= 100) pts += 26;
+  else if (runs >= 50) pts += 14;
+
+  if (format === 'limited' && balls >= 10) {
+    const sr = (runs / balls) * 100;
+    if (sr >= 180) pts += 18;
+    else if (sr >= 140) pts += 10;
+    else if (sr <= 75 && runs < 25) pts -= 4;
+  }
+
+  return Number(pts.toFixed(2));
+}
+
+export interface BowlingImpactInput {
+  wickets: number;
+  balls: number;
+  runsConceded: number;
+  format: MatchState['format'];
+}
+
+export function calculateBowlingImpactPoints(input: BowlingImpactInput): number {
+  const { wickets, balls, runsConceded, format } = input;
+  if (balls <= 0) return 0;
+
+  let pts = wickets * 24;
+  if (wickets >= 5) pts += 28;
+  else if (wickets >= 3) pts += 12;
+
+  // Economy rate modifier starts once a bowler completes at least 1 over (6 balls),
+  // scaled by spell length (up to 1.5x at 3+ overs) so economical spells earn real impact.
+  if (balls >= 6) {
+    const econ = (runsConceded / balls) * 6;
+    const spellScale = Math.min(1.5, balls / 12);
+    if (format === 'limited') {
+      if (econ <= 4.5) pts += 18 * spellScale;
+      else if (econ <= 6.0) pts += 12 * spellScale;
+      else if (econ <= 7.5) pts += 5 * spellScale;
+      else if (econ >= 10.5) pts -= 6 * spellScale;
+    } else {
+      if (econ <= 2.5) pts += 18 * spellScale;
+      else if (econ <= 3.5) pts += 12 * spellScale;
+      else if (econ <= 4.5) pts += 5 * spellScale;
+      else if (econ >= 6.0) pts -= 5 * spellScale;
+    }
+  }
+
+  return Number(Math.max(0, pts).toFixed(2));
+}
+
 function buildMatchPlayerTallies(match: MatchState): PlayerMatchStatLine[] {
   const tally: Record<
     string,
@@ -68,18 +132,13 @@ function buildMatchPlayerTallies(match: MatchState): PlayerMatchStatLine[] {
       entry.sixes += b.sixes;
       if (!b.out) entry.notOut = true;
 
-      let batPts = b.runs * 1.15 + b.fours * 1.0 + b.sixes * 2.0;
-      if (b.runs >= 200) batPts += 45;
-      else if (b.runs >= 150) batPts += 35;
-      else if (b.runs >= 100) batPts += 26;
-      else if (b.runs >= 50) batPts += 14;
-
-      if (match.format === 'limited' && b.balls >= 10) {
-        const sr = (b.runs / b.balls) * 100;
-        if (sr >= 180) batPts += 18;
-        else if (sr >= 140) batPts += 10;
-      }
-      entry.points += batPts;
+      entry.points += calculateBattingImpactPoints({
+        runs: b.runs,
+        balls: b.balls,
+        fours: b.fours,
+        sixes: b.sixes,
+        format: match.format,
+      });
     }
 
     for (const [bowlerName, spell] of Object.entries(inn.bowlerSpells ?? {})) {
@@ -89,16 +148,12 @@ function buildMatchPlayerTallies(match: MatchState): PlayerMatchStatLine[] {
       entry.ballsBowled += spell.balls;
       entry.runsConceded += spell.runs;
 
-      let bowlPts = spell.wickets * 24;
-      if (spell.wickets >= 5) bowlPts += 28;
-      else if (spell.wickets >= 3) bowlPts += 12;
-
-      if (spell.balls >= 12) {
-        const econ = (spell.runs / spell.balls) * 6;
-        if (match.format === 'limited' && econ <= 6.0) bowlPts += 12;
-        else if (match.format === 'test' && econ <= 3.5) bowlPts += 12;
-      }
-      entry.points += bowlPts;
+      entry.points += calculateBowlingImpactPoints({
+        wickets: spell.wickets,
+        balls: spell.balls,
+        runsConceded: spell.runs,
+        format: match.format,
+      });
     }
   }
 
@@ -110,7 +165,7 @@ function buildMatchPlayerTallies(match: MatchState): PlayerMatchStatLine[] {
       match.winnerTeamId !== 'draw' &&
       entry.teamId === match.winnerTeamId
     ) {
-      entry.points += 18;
+      entry.points += 16;
     }
   }
 
@@ -151,7 +206,8 @@ function buildMatchPlayerTallies(match: MatchState): PlayerMatchStatLine[] {
     .sort((a, b) => {
       if (b.points !== a.points) return b.points - a.points;
       if (b.runs !== a.runs) return b.runs - a.runs;
-      return b.wickets - a.wickets;
+      if (b.wickets !== a.wickets) return b.wickets - a.wickets;
+      return (a.economy ?? 99) - (b.economy ?? 99);
     });
 }
 

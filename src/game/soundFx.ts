@@ -1,6 +1,21 @@
+import { CommentaryVoiceCue, selectPreferredEnglishVoice } from './voiceCommentary';
+
 class SoundFxManager {
   private ctx: AudioContext | null = null;
-  public muted = false;
+  private _muted = false;
+  public commentaryEnabled = true;
+  private speechListener: ((speaking: boolean) => void) | null = null;
+
+  get muted(): boolean {
+    return this._muted;
+  }
+
+  set muted(value: boolean) {
+    this._muted = value;
+    if (value) {
+      this.stopCommentary();
+    }
+  }
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
@@ -144,6 +159,81 @@ class SoundFxManager {
       osc.start(now + i * 0.1);
       osc.stop(now + i * 0.1 + 0.22);
     });
+  }
+
+  playMilestoneFanfare(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, now + i * 0.065);
+      gain.gain.setValueAtTime(0.085, now + i * 0.065);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.065 + 0.28);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + i * 0.065);
+      osc.stop(now + i * 0.065 + 0.29);
+    });
+  }
+
+  setSpeechListener(listener: ((speaking: boolean) => void) | null): void {
+    this.speechListener = listener;
+  }
+
+  isSpeechSupported(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof window.SpeechSynthesisUtterance !== 'undefined'
+    );
+  }
+
+  stopCommentary(): void {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      this.speechListener?.(false);
+      return;
+    }
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore browser speech synthesis cancellation errors
+    }
+    this.speechListener?.(false);
+  }
+
+  speakCommentary(cue: CommentaryVoiceCue, options?: { force?: boolean }): boolean {
+    if (!options?.force && (this._muted || !this.commentaryEnabled)) return false;
+    if (!cue.speechText || !this.isSpeechSupported()) return false;
+
+    try {
+      const synth = window.speechSynthesis;
+      if (cue.priority === 'high' || synth.speaking || synth.pending) {
+        synth.cancel();
+      }
+      const utterance = new window.SpeechSynthesisUtterance(cue.speechText);
+      const voices = synth.getVoices ? synth.getVoices() : [];
+      const chosen = selectPreferredEnglishVoice(voices);
+      if (chosen) {
+        utterance.voice = chosen;
+        utterance.lang = chosen.lang;
+      } else {
+        utterance.lang = 'en-GB';
+      }
+      utterance.pitch = cue.pitch;
+      utterance.rate = cue.rate;
+      utterance.volume = cue.volume;
+      utterance.onstart = () => this.speechListener?.(true);
+      utterance.onend = () => this.speechListener?.(false);
+      utterance.onerror = () => this.speechListener?.(false);
+      synth.speak(utterance);
+      return true;
+    } catch {
+      this.speechListener?.(false);
+      return false;
+    }
   }
 }
 
