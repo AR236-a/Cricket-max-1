@@ -1,8 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { computePlayerOfTheTournament } from '../game/awards';
-import { formatOvers, PITCH_META, RAIN_CHANCE_OPTIONS } from '../game/cricketEngine';
+import {
+  formatOvers,
+  PITCH_META,
+  RAIN_CHANCE_OPTIONS,
+  TEST_BALL_META,
+  TEST_BALL_MODES,
+} from '../game/cricketEngine';
 import { getTeamById, TEAMS } from '../game/teams';
 import {
+  computeWtcPct,
   formatBattingAverage,
   formatEconomy,
   formatStrikeRate,
@@ -13,6 +20,7 @@ import {
   PitchCondition,
   RainChance,
   ScreenId,
+  TestBallMode,
   TournamentFixture,
   TournamentPlayerStat,
   TournamentState,
@@ -20,7 +28,21 @@ import {
 } from '../game/types';
 import { TeamBadge } from './TeamBadge';
 import { TrophyCelebration } from './TrophyCelebration';
-import { ArrowLeft, Award, BarChart3, CloudRain, FastForward, Play, Shield, Swords, Trash2, Trophy } from 'lucide-react';
+import {
+  ArrowLeft,
+  Award,
+  BarChart3,
+  CloudRain,
+  FastForward,
+  Moon,
+  Play,
+  Shield,
+  Sun,
+  Sunset,
+  Swords,
+  Trash2,
+  Trophy,
+} from 'lucide-react';
 
 interface TournamentHubProps {
   screen: ScreenId;
@@ -32,14 +54,17 @@ interface TournamentHubProps {
   onStartTournament: (params: {
     type: TournamentType;
     userTeamId: string;
+    opponentTeamId?: string;
     difficulty: Difficulty;
     pitchCondition: PitchCondition;
     rainChance: RainChance;
     oversPerDay?: 30 | 60 | 90;
     testCount?: 3 | 5;
+    testBallMode?: TestBallMode;
   }) => void;
   onChangeTournamentPitch: (pitch: PitchCondition) => void;
   onChangeTournamentRainChance: (rain: RainChance) => void;
+  onChangeTournamentBallMode?: (ballMode: TestBallMode) => void;
   onResetCareerStats?: () => void;
   onPlayFixture: (fixture: TournamentFixture) => void;
   onSimFixture: (fixtureId: string) => void;
@@ -79,6 +104,22 @@ const TOURNAMENT_CATALOG: Array<{
     isTest: false,
   },
   {
+    type: 'wtc',
+    title: 'WTC 2027 Championship',
+    subtitle: '9 Test Nations · 2025–27 Test Squads · Oval Final',
+    formatLabel: 'Test Mode · Top 2 Qualify · 30/60/90 Ov/Day',
+    eligibleTeamIds: ['ind', 'aus', 'eng', 'sa', 'nz', 'pak', 'sl', 'wi', 'ban'],
+    isTest: true,
+  },
+  {
+    type: 'test_series',
+    title: 'Test Series (Day / Night / Pink Ball)',
+    subtitle: '3 or 5-Test Bilateral Series · Any Two Test Nations · Red or Pink Ball',
+    formatLabel: 'Test Mode · Day / Night / Pink Ball · 30/60/90 Ov/Day',
+    eligibleTeamIds: ['ind', 'aus', 'eng', 'sa', 'nz', 'pak', 'sl', 'wi', 'ban'],
+    isTest: true,
+  },
+  {
     type: 'ashes',
     title: 'The Ashes Cup',
     subtitle: '3 or 5-Test Bilateral Series · England vs Australia',
@@ -106,6 +147,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
   onStartTournament,
   onChangeTournamentPitch,
   onChangeTournamentRainChance,
+  onChangeTournamentBallMode,
   onResetCareerStats,
   onPlayFixture,
   onSimFixture,
@@ -113,11 +155,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
 }) => {
   const [selectedType, setSelectedType] = useState<TournamentType>('t20_wc');
   const [selectedTeamId, setSelectedTeamId] = useState<string>('ind');
+  const [opponentTeamId, setOpponentTeamId] = useState<string>('aus');
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [pitchCondition, setPitchCondition] = useState<PitchCondition>(defaultPitch);
   const [rainChance, setRainChance] = useState<RainChance>(defaultRainChance);
   const [oversPerDay, setOversPerDay] = useState<30 | 60 | 90>(90);
   const [testCount, setTestCount] = useState<3 | 5>(5);
+  const [testBallMode, setTestBallMode] = useState<TestBallMode>('day');
   const [hubTab, setHubTab] = useState<'fixtures' | 'table' | 'stats'>('fixtures');
   const [statsScope, setStatsScope] = useState<'tournament' | 'career'>('tournament');
   const [statsTeamFilter, setStatsTeamFilter] = useState<'all' | 'user'>('all');
@@ -162,8 +206,14 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
   const handleChooseType = (type: TournamentType) => {
     const cat = TOURNAMENT_CATALOG.find((c) => c.type === type)!;
     setSelectedType(type);
-    if (!cat.eligibleTeamIds.includes(selectedTeamId)) {
-      setSelectedTeamId(cat.eligibleTeamIds[0]);
+    let nextTeam = selectedTeamId;
+    if (!cat.eligibleTeamIds.includes(nextTeam)) {
+      nextTeam = cat.eligibleTeamIds[0];
+      setSelectedTeamId(nextTeam);
+    }
+    if (type === 'test_series' && opponentTeamId === nextTeam) {
+      const alt = cat.eligibleTeamIds.find((id) => id !== nextTeam) ?? 'aus';
+      setOpponentTeamId(alt);
     }
     onNavigate('tournamentSetup');
   };
@@ -264,7 +314,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                   <button
                     key={tid}
                     type="button"
-                    onClick={() => setSelectedTeamId(tid)}
+                    onClick={() => {
+                      setSelectedTeamId(tid);
+                      if (selectedType === 'test_series' && opponentTeamId === tid) {
+                        const alt = activeCatalog.eligibleTeamIds.find((id) => id !== tid) ?? 'aus';
+                        setOpponentTeamId(alt);
+                      }
+                    }}
                     className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
                       selected
                         ? 'bg-emerald-950/65 border-emerald-400 text-white'
@@ -291,7 +347,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                   <div className="flex items-center justify-between text-[11px] font-mono-num text-cyan-300 mb-1.5">
                     <span>{previewTeam.name} Playing XI</span>
                     <span className="text-amber-300">
-                      {selectedType === 'odi_wc' ? 'ODI Squad (50 Ov)' : '2026 Squad'}
+                      {selectedType === 'odi_wc'
+                        ? 'ODI Squad (50 Ov)'
+                        : selectedType === 'wtc'
+                        ? 'WTC 2027 Test Squad'
+                        : activeCatalog.isTest
+                        ? 'Test Squad (2025–27)'
+                        : '2026 Squad'}
                     </span>
                   </div>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-2 gap-y-0.5 text-[11px] text-slate-300 font-mono-num">
@@ -307,30 +369,109 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
             })()}
           </div>
 
-          {/* Series Length & Overs per Day (for Test Series) */}
+          {/* Opponent Squad (Bilateral Test Series) */}
+          {selectedType === 'test_series' && (
+            <div className="w-full mb-4">
+              <div className="text-xs font-semibold tracking-wider uppercase text-slate-300 mb-2">
+                Choose Opponent Squad
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {activeCatalog.eligibleTeamIds
+                  .filter((tid) => tid !== selectedTeamId)
+                  .map((tid) => {
+                    const team = getTeamById(tid);
+                    const selected = opponentTeamId === tid;
+                    return (
+                      <button
+                        key={tid}
+                        type="button"
+                        data-testid={`test-series-opponent-${tid}`}
+                        onClick={() => setOpponentTeamId(tid)}
+                        className={`flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                          selected
+                            ? 'bg-rose-950/65 border-rose-400 text-white'
+                            : 'bg-[#0b1530]/95 border-cyan-500/30 hover:border-cyan-300 text-slate-200'
+                        }`}
+                      >
+                        <TeamBadge team={team} size="sm" />
+                        <span className="text-xs font-semibold truncate">{team.name}</span>
+                      </button>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Series Length, Session & Ball Mode, Overs per Day (All Test Events) */}
           {activeCatalog.isTest && (
             <>
+              {(selectedType === 'ashes' || selectedType === 'bgt' || selectedType === 'test_series') && (
+                <div className="w-full mb-4">
+                  <div className="text-xs font-semibold tracking-wider uppercase text-slate-300 mb-2">
+                    Series Length
+                  </div>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {([3, 5] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        data-testid={`test-count-${cnt}`}
+                        onClick={() => setTestCount(cnt)}
+                        className={`py-2.5 px-3 rounded-lg border font-mono-num text-sm font-bold transition-colors cursor-pointer ${
+                          testCount === cnt
+                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                            : 'bg-[#0b1530]/95 border-cyan-500/35 text-cyan-200 hover:border-cyan-300'
+                        }`}
+                      >
+                        {cnt} TEST SERIES
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="w-full mb-4">
                 <div className="text-xs font-semibold tracking-wider uppercase text-slate-300 mb-2">
-                  Series Length
+                  Test Session & Match Ball
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {([3, 5] as const).map((cnt) => (
-                    <button
-                      key={cnt}
-                      type="button"
-                      data-testid={`test-count-${cnt}`}
-                      onClick={() => setTestCount(cnt)}
-                      className={`py-2.5 px-3 rounded-lg border font-mono-num text-sm font-bold transition-colors cursor-pointer ${
-                        testCount === cnt
-                          ? 'bg-amber-400 text-slate-950 border-amber-300'
-                          : 'bg-[#0b1530]/95 border-cyan-500/35 text-cyan-200 hover:border-cyan-300'
-                      }`}
-                    >
-                      {cnt} TEST SERIES
-                    </button>
-                  ))}
+                <div className="grid grid-cols-3 gap-2.5">
+                  {TEST_BALL_MODES.map((bm) => {
+                    const meta = TEST_BALL_META[bm];
+                    const active = testBallMode === bm;
+                    return (
+                      <button
+                        key={bm}
+                        type="button"
+                        data-testid={`test-ball-mode-${bm}`}
+                        onClick={() => setTestBallMode(bm)}
+                        className={`py-2 px-2.5 rounded-lg border text-center transition-colors cursor-pointer ${
+                          active
+                            ? bm === 'day'
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-pink-500 text-white border-pink-300'
+                            : 'bg-[#0b1530]/95 border-cyan-500/35 text-slate-200 hover:border-cyan-300'
+                        }`}
+                      >
+                        <div className="inline-flex items-center justify-center gap-1 text-xs font-bold tracking-wider uppercase">
+                          {bm === 'day' ? (
+                            <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          ) : bm === 'night' ? (
+                            <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          ) : (
+                            <Sunset className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          )}
+                          <span>{meta.label}</span>
+                        </div>
+                        <div className={`text-[10px] mt-0.5 ${active ? 'opacity-95 font-semibold' : 'text-cyan-300/80'}`}>
+                          {meta.shortLabel}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
+                <p className="mt-1.5 text-[11px] text-slate-300">
+                  {TEST_BALL_META[testBallMode].description}
+                </p>
               </div>
 
               <div className="w-full mb-4">
@@ -371,7 +512,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                     key={p}
                     type="button"
                     onClick={() => setPitchCondition(p)}
-                    className={`py-2 px-3 rounded-lg border text-center transition-colors cursor-pointer ${
+                    className={`py-2 px-3 rounded-lg border text-center cursor-pointer ${
                       active
                         ? 'bg-amber-400 text-slate-950 border-amber-300'
                         : 'bg-[#0b1530]/95 border-cyan-500/35 text-slate-200 hover:border-cyan-300'
@@ -445,20 +586,32 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
 
           <button
             type="button"
+            data-testid="start-tournament-btn"
             onClick={() =>
               onStartTournament({
                 type: selectedType,
                 userTeamId: selectedTeamId,
+                opponentTeamId: selectedType === 'test_series' ? opponentTeamId : undefined,
                 difficulty,
                 pitchCondition,
                 rainChance,
                 oversPerDay,
-                testCount: activeCatalog.isTest ? testCount : undefined,
+                testCount:
+                  selectedType === 'ashes' ||
+                  selectedType === 'bgt' ||
+                  selectedType === 'test_series'
+                    ? testCount
+                    : undefined,
+                testBallMode: activeCatalog.isTest ? testBallMode : undefined,
               })
             }
             className="w-full py-3 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg font-bold tracking-widest uppercase cursor-pointer"
           >
-            {activeCatalog.isTest ? `BEGIN ${testCount}-TEST SERIES ▶` : 'START TOURNAMENT ▶'}
+            {selectedType === 'wtc'
+              ? 'START WTC 2027 CHAMPIONSHIP ▶'
+              : activeCatalog.isTest
+              ? `BEGIN ${testCount}-TEST SERIES ▶`
+              : 'START TOURNAMENT ▶'}
           </button>
         </main>
       )}
@@ -475,7 +628,9 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                   {tournament.title.toUpperCase()}
                 </h2>
                 <p className="text-xs text-cyan-300 font-mono-num mt-1">
-                  {tournament.format === 'test'
+                  {tournament.type === 'wtc'
+                    ? `9-Nation Test League · ${tournament.oversPerInningsOrDay} Overs/Day`
+                    : tournament.format === 'test'
                     ? `${tournament.testMatchCount ?? tournament.fixtures.length}-Test Series · ${tournament.oversPerInningsOrDay} Overs/Day`
                     : `${tournament.oversPerInningsOrDay} Overs`}
                   {' · '}Stage: {tournament.stage.toUpperCase()}
@@ -501,6 +656,31 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                   </button>
                 ))}
               </div>
+
+              {tournament.format === 'test' && onChangeTournamentBallMode && (
+                <div
+                  title="Test Session & Ball Mode"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-[#081024] border border-pink-500/35"
+                >
+                  {TEST_BALL_MODES.map((bm) => (
+                    <button
+                      key={bm}
+                      type="button"
+                      data-testid={`hub-ball-mode-${bm}`}
+                      onClick={() => onChangeTournamentBallMode(bm)}
+                      className={`px-2 py-1 rounded text-[10px] font-bold uppercase tracking-wider cursor-pointer ${
+                        (tournament.testBallMode ?? 'day') === bm
+                          ? bm === 'day'
+                            ? 'bg-rose-500 text-white'
+                            : 'bg-pink-500 text-white'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      {bm === 'day' ? 'Day · Red' : bm === 'night' ? 'Night · Pink' : 'D/N · Pink'}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {tournament.format === 'limited' && (
                 <div
@@ -540,7 +720,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
 
               {tournament.stage !== 'complete' && (
                 <>
-                  {tournament.format !== 'test' && (
+                  {(tournament.format !== 'test' || tournament.type === 'wtc') && (
                     <button
                       type="button"
                       onClick={() => onSimToUserOrNext(true)}
@@ -556,7 +736,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#102046] border border-amber-400/50 text-amber-300 hover:border-amber-300 text-xs font-semibold uppercase tracking-wider cursor-pointer whitespace-nowrap"
                   >
                     <FastForward className="w-3.5 h-3.5" aria-hidden="true" />
-                    {tournament.format === 'test' ? 'Sim Series' : 'Sim Stage'}
+                    {tournament.type === 'wtc'
+                      ? tournament.stage === 'league'
+                        ? 'Sim League'
+                        : 'Sim Final'
+                      : tournament.format === 'test'
+                      ? 'Sim Series'
+                      : 'Sim Stage'}
                   </button>
                 </>
               )}
@@ -659,7 +845,11 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                 }`}
               >
                 <h3 className="font-display text-xl font-bold tracking-wider text-amber-400 mb-3">
-                  {tournament.format === 'test' ? 'SERIES STANDINGS' : 'POINTS TABLE'}
+                  {tournament.type === 'wtc'
+                    ? 'WTC TABLE (TOP 2 → OVAL FINAL)'
+                    : tournament.format === 'test'
+                    ? 'SERIES STANDINGS'
+                    : 'POINTS TABLE'}
                 </h3>
 
                 <div className="overflow-y-auto space-y-4 pr-1">
@@ -679,10 +869,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                     ))
                   ) : (
                     <StandingsTable
-                      rows={sortStandings(tournament.standings)}
-                      qualifyCount={tournament.format === 'test' ? 1 : 4}
+                      rows={sortStandings(tournament.standings, tournament.type === 'wtc')}
+                      qualifyCount={
+                        tournament.type === 'wtc' ? 2 : tournament.format === 'test' ? 1 : 4
+                      }
                       userTeamId={tournament.userTeamId}
                       isTest={tournament.format === 'test'}
+                      isWtc={tournament.type === 'wtc'}
                     />
                   )}
                 </div>
@@ -695,7 +888,9 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                 }`}
               >
                 <h3 className="font-display text-xl font-bold tracking-wider text-amber-400 mb-3">
-                  {tournament.format === 'test'
+                  {tournament.type === 'wtc'
+                    ? 'WTC 2027 TEST SCHEDULE & OVAL FINAL'
+                    : tournament.format === 'test'
                     ? `${tournament.testMatchCount ?? tournament.fixtures.length}-TEST SCHEDULE`
                     : 'FIXTURES & KNOCKOUTS'}
                 </h3>
@@ -742,9 +937,18 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                           }`}
                         >
                           <div className="min-w-0 space-y-1">
-                            <div className="text-[11px] font-mono-num text-cyan-300/90 flex items-center gap-2">
+                            <div className="text-[11px] font-mono-num text-cyan-300/90 flex flex-wrap items-center gap-2">
                               <span>{fix.label}</span>
                               {fix.venue && <span className="text-slate-400">· {fix.venue}</span>}
+                              {tournament.format === 'test' && (
+                                <span
+                                  className={`px-1.5 py-0.2 rounded border text-[10px] font-bold ${
+                                    TEST_BALL_META[fix.testBallMode ?? tournament.testBallMode ?? 'day'].badgeColor
+                                  }`}
+                                >
+                                  {TEST_BALL_META[fix.testBallMode ?? tournament.testBallMode ?? 'day'].shortLabel}
+                                </span>
+                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-white">
                               <TeamBadge team={home} size="sm" />
@@ -823,7 +1027,8 @@ const StandingsTable: React.FC<{
   qualifyCount: number;
   userTeamId: string;
   isTest: boolean;
-}> = ({ rows, qualifyCount, userTeamId, isTest }) => (
+  isWtc?: boolean;
+}> = ({ rows, qualifyCount, userTeamId, isTest, isWtc = false }) => (
   <table className="w-full text-left border-collapse text-xs">
     <thead>
       <tr className="border-b border-slate-700/70 text-[10px] text-slate-400 font-mono-num uppercase">
@@ -834,6 +1039,7 @@ const StandingsTable: React.FC<{
         <th className="py-1.5 px-1.5 text-right">L</th>
         {isTest && <th className="py-1.5 px-1.5 text-right">D</th>}
         <th className="py-1.5 px-1.5 text-right">Pts</th>
+        {isWtc && <th className="py-1.5 pl-1.5 text-right">PCT</th>}
         {!isTest && <th className="py-1.5 pl-1.5 text-right">NRR</th>}
       </tr>
     </thead>
@@ -863,6 +1069,11 @@ const StandingsTable: React.FC<{
             <td className="py-1.5 px-1.5 text-right text-rose-300">{row.lost}</td>
             {isTest && <td className="py-1.5 px-1.5 text-right text-slate-300">{row.drawn}</td>}
             <td className="py-1.5 px-1.5 text-right font-bold text-amber-300">{row.points}</td>
+            {isWtc && (
+              <td className="py-1.5 pl-1.5 text-right text-[11px] text-cyan-300">
+                {computeWtcPct(row).toFixed(1)}%
+              </td>
+            )}
             {!isTest && (
               <td className="py-1.5 pl-1.5 text-right text-[11px] text-slate-300">
                 {row.nrr >= 0 ? `+${row.nrr.toFixed(2)}` : row.nrr.toFixed(2)}

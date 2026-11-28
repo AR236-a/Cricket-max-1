@@ -22,10 +22,15 @@ import {
   SPIN_DEGREE_MIN,
   SPIN_DEGREE_PRESETS,
   SPIN_DELIVERY_TYPES,
+  TEST_BALL_META,
   WEATHER_META,
 } from '../game/cricketEngine';
-import { computePostMatchAwards } from '../game/awards';
-import { getDrsAllowance } from '../game/drs';
+import {
+  computePostMatchAwards,
+  computeWtcSquadVictorySummary,
+  isWtcFinalVictoryContext,
+} from '../game/awards';
+import { getDrsAllowance, getDrsDecisionPathState } from '../game/drs';
 import { getBattingHand, getBowlingStyle, getTeamById } from '../game/teams';
 import {
   BowlingSide,
@@ -36,13 +41,18 @@ import {
   MatchState,
   ScreenId,
   ShotType,
+  TournamentState,
   WeatherCondition,
 } from '../game/types';
+import { ConditionsIndicator } from './ConditionsIndicator';
+import { DrsDecisionPath } from './DrsDecisionPath';
 import { DrsThirdUmpireModal } from './DrsThirdUmpireModal';
 import { PitchMapChart } from './PitchMapChart';
 import { PostMatchAwardsModal } from './PostMatchAwardsModal';
 import { RunRateChart } from './RunRateChart';
 import { TeamBadge } from './TeamBadge';
+import { WagonWheelChart } from './WagonWheelChart';
+import { WtcVictoryScreen } from './WtcVictoryScreen';
 import {
   Award,
   Calendar,
@@ -68,6 +78,7 @@ import {
 interface GameHudProps {
   screen: ScreenId;
   match: MatchState | null;
+  tournament?: TournamentState | null;
   isAnimatingBall: boolean;
   aiThinking: boolean;
   muted: boolean;
@@ -131,6 +142,7 @@ function renderWeatherIcon(weather: WeatherCondition, className = 'w-3 h-3') {
 export const GameHud: React.FC<GameHudProps> = ({
   screen,
   match,
+  tournament = null,
   isAnimatingBall,
   aiThinking,
   muted,
@@ -172,6 +184,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const [showScorecard, setShowScorecard] = useState(false);
   const [showOpeningBowlerPicker, setShowOpeningBowlerPicker] = useState(false);
   const [showAwardsModal, setShowAwardsModal] = useState(false);
+  const [showWtcVictoryModal, setShowWtcVictoryModal] = useState(true);
 
   const active = match ? getActiveInnings(match) : null;
   const activeBowlerStyle = active ? getBowlingStyle(active.bowlerName) : 'pace';
@@ -195,6 +208,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   useEffect(() => {
     if (screen !== 'result') {
       setShowAwardsModal(false);
+      setShowWtcVictoryModal(true);
     }
   }, [screen]);
 
@@ -226,6 +240,35 @@ export const GameHud: React.FC<GameHudProps> = ({
     screen !== 'playing' ||
     hasBlockingPopup ||
     showOpeningBowlerPicker;
+  const isOverPopupVisible = Boolean(
+    match.pendingOverPopup &&
+      !match.pendingMilestonePopup &&
+      !match.pendingBatterPopup &&
+      !match.pendingDlsPopup &&
+      !match.pendingDayPopup
+  );
+  const canShowBowlerChallengePath = Boolean(
+    match.pendingBowlerChallenge &&
+      userControlsBowling &&
+      !match.pendingDrsPopup &&
+      !match.isPaused &&
+      !match.pendingMilestonePopup &&
+      !match.pendingBatterPopup &&
+      !match.pendingDlsPopup &&
+      !match.pendingDayPopup &&
+      !showOpeningBowlerPicker
+  );
+  const drsDecisionPath =
+    screen === 'playing'
+      ? getDrsDecisionPathState({
+          pendingDrsPopup: match.pendingDrsPopup,
+          pendingBowlerChallenge: canShowBowlerChallengePath
+            ? match.pendingBowlerChallenge
+            : null,
+          drsTimeLeftSec,
+          bowlerChallengeTimeLeftSec,
+        })
+      : null;
   const isTest = match.format === 'test';
   const drsMaxReviews = getDrsAllowance(
     match.format,
@@ -268,6 +311,11 @@ export const GameHud: React.FC<GameHudProps> = ({
     .sort((a, b) => b.runs - a.runs)[0];
   const postMatchAwards = screen === 'result' ? computePostMatchAwards(match) : null;
   const playerOfTheMatch = postMatchAwards?.playerOfTheMatch ?? null;
+  const isWtcVictory =
+    screen === 'result' && isWtcFinalVictoryContext(match, tournament);
+  const wtcVictorySummary = isWtcVictory
+    ? computeWtcSquadVictorySummary({ tournament, match })
+    : null;
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between">
@@ -302,46 +350,26 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
             </div>
 
-            {/* Center: Overs & Run Rate / Test Day + Pitch + Weather (Laptop / Tablet Landscape / Mobile Landscape) */}
+            {/* Center: Overs & Run Rate / Test Day (Laptop / Tablet Landscape / Mobile Landscape) */}
             <div className="hidden lg:flex land:flex flex-col items-center text-center shrink-0 min-w-0">
               {isTest ? (
                 <>
-                  <div className="font-mono-num text-base land:text-xs font-bold text-cyan-300 tracking-wide whitespace-nowrap flex items-center gap-2">
-                    <span>Day {match.currentDay}/5 · {formatOvers(active.ballsBowled)} ov</span>
-                    <span
-                      data-testid="hud-weather-chip"
-                      title={weatherMeta.description}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 land:py-0 rounded border text-[10px] land:text-[9px] font-semibold ${weatherMeta.badgeColor}`}
-                    >
-                      {renderWeatherIcon(weather, 'w-2.5 h-2.5')}
-                      <span>{weatherMeta.label}</span>
-                    </span>
+                  <div className="font-mono-num text-base land:text-xs font-bold text-cyan-300 tracking-wide whitespace-nowrap">
+                    Day {match.currentDay}/5 · {formatOvers(active.ballsBowled)} ov
                   </div>
                   <div className="text-[11px] land:text-[10px] font-mono-num text-slate-300 whitespace-nowrap">
-                    Today {formatOvers(match.ballsToday)}/{match.oversPerDay} · RR: {rr} ·{' '}
-                    {PITCH_META[match.pitchCondition ?? 'hard'].label} Pitch · {weatherMeta.visibilityPct}% Vis
+                    Today {formatOvers(match.ballsToday)}/{match.oversPerDay} · RR: {rr}
                   </div>
                 </>
               ) : (
                 <>
-                  <div className="font-mono-num text-base land:text-xs font-bold text-cyan-300 tracking-wide whitespace-nowrap flex items-center gap-2">
-                    <span>
-                      {formatOvers(active.ballsBowled)} / {match.totalOvers}
-                      {match.dlsApplied ? ' (DLS)' : ''}
-                    </span>
-                    <span
-                      data-testid="hud-weather-chip"
-                      title={weatherMeta.description}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 land:py-0 rounded border text-[10px] land:text-[9px] font-semibold ${weatherMeta.badgeColor}`}
-                    >
-                      {renderWeatherIcon(weather, 'w-2.5 h-2.5')}
-                      <span>{weatherMeta.label}</span>
-                    </span>
+                  <div className="font-mono-num text-base land:text-xs font-bold text-cyan-300 tracking-wide whitespace-nowrap">
+                    {formatOvers(active.ballsBowled)} / {match.totalOvers}
+                    {match.dlsApplied ? ' (DLS)' : ''}
                   </div>
                   <div className="text-[11px] land:text-[10px] font-mono-num text-slate-400 whitespace-nowrap">
                     RR: {rr}
-                    {rrr ? ` · RRR: ${rrr}` : ''} · {PITCH_META[match.pitchCondition ?? 'hard'].label} ·{' '}
-                    {weatherMeta.shortLabel}
+                    {rrr ? ` · RRR: ${rrr}` : ''}
                   </div>
                 </>
               )}
@@ -425,12 +453,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <span className="font-bold text-cyan-300 whitespace-nowrap shrink-0">
                   D{match.currentDay} · {formatOvers(active.ballsBowled)}/{match.oversPerDay}
                 </span>
-                <span className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 ${weatherMeta.badgeColor.split(' ')[0]}`}>
-                  {renderWeatherIcon(weather, 'w-3 h-3')}
-                  <span>{weatherMeta.label}</span>
+                <span className="text-slate-300 whitespace-nowrap shrink-0">
+                  RR {rr}
                 </span>
                 <span className="text-amber-300 font-semibold truncate text-right">
-                  {match.inningsNumber === 1 ? `RR ${rr}` : testLeadText}
+                  {match.inningsNumber === 1 ? `DRS ${batReviewsLeft}-${bowlReviewsLeft}` : testLeadText}
                 </span>
               </>
             ) : (
@@ -444,11 +471,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <span className="text-amber-300 font-semibold whitespace-nowrap shrink-0">
                   {isChase && runsNeeded !== null && ballsRemaining !== null
                     ? `${match.dlsApplied ? 'DLS ' : ''}Need ${runsNeeded} (${ballsRemaining}b)`
-                    : `${weatherMeta.label}`}
+                    : `RR ${rr}`}
                 </span>
               </>
             )}
           </div>
+
+          <ConditionsIndicator match={match} />
         </div>
       </header>
 
@@ -1207,6 +1236,14 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* DRS DECISION PATH PROGRESS BAR (Signal -> Review -> Verdict) */}
+      {drsDecisionPath && screen === 'playing' && (
+        <DrsDecisionPath
+          pathState={drsDecisionPath}
+          hasModalOverlay={Boolean(match.pendingDrsPopup || isOverPopupVisible)}
+        />
+      )}
+
       {/* DRS 15s SIGNAL & THIRD UMPIRE REVIEW MODAL */}
       {match.pendingDrsPopup && screen === 'playing' && (
         <DrsThirdUmpireModal
@@ -1553,9 +1590,17 @@ export const GameHud: React.FC<GameHudProps> = ({
           aria-modal="true"
           aria-label="Over Completed"
           data-testid="over-complete-popup"
-          className="pointer-events-auto fixed inset-0 z-30 bg-[#020612]/80 flex items-center justify-center p-4 land:p-2"
+          className={`pointer-events-auto fixed inset-0 z-30 bg-[#020612]/80 flex items-center justify-center ${
+            canShowBowlerChallengePath
+              ? 'px-4 pb-4 pt-[86px] sm:pt-[98px] land:px-2 land:pb-1.5 land:pt-[58px]'
+              : 'p-4 land:p-2'
+          }`}
         >
-          <div className="animate-modal-pop w-full max-w-md land:max-w-2xl max-h-[90vh] land:max-h-[92dvh] overflow-y-auto rounded-xl bg-[#0b1530] border-2 border-cyan-400/70 p-5 sm:p-6 land:p-3.5 text-center space-y-4 land:space-y-2.5 shadow-[0_0_36px_rgba(56,189,248,0.25)]">
+          <div className={`animate-modal-pop w-full max-w-md land:max-w-2xl overflow-y-auto rounded-xl bg-[#0b1530] border-2 border-cyan-400/70 p-5 sm:p-6 land:p-3.5 text-center space-y-4 land:space-y-2.5 shadow-[0_0_36px_rgba(56,189,248,0.25)] ${
+            canShowBowlerChallengePath
+              ? 'max-h-[calc(100dvh-6rem)] sm:max-h-[calc(100dvh-7rem)] land:max-h-[calc(100dvh-4rem)]'
+              : 'max-h-[90vh] land:max-h-[92dvh]'
+          }`}>
             <div className="flex flex-col items-center land:flex-row land:justify-between land:gap-2">
               <div className="inline-flex items-center gap-2 px-3 py-1 land:py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/40 text-[11px] font-mono-num font-bold uppercase tracking-widest text-cyan-300">
                 End of Over {match.pendingOverPopup.overNumber}
@@ -1930,7 +1975,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               </h2>
               <p className="text-xs font-mono-num text-cyan-300 mt-1 land:mt-0.5">
                 Morning Session · {match.oversPerDay} Overs Today ·{' '}
-                {PITCH_META[match.pitchCondition ?? 'hard'].label} Pitch
+                {PITCH_META[match.pitchCondition ?? 'hard'].label} Pitch ·{' '}
+                {TEST_BALL_META[match.testBallMode ?? 'day'].shortLabel}
               </p>
             </div>
 
@@ -2110,137 +2156,169 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
+      {/* WTC TOURNAMENT VICTORY SCREEN (WTC FINALS) */}
+      {screen === 'result' && wtcVictorySummary && showWtcVictoryModal && (
+        <WtcVictoryScreen
+          summary={wtcVictorySummary}
+          onViewMatchScorecard={() => setShowWtcVictoryModal(false)}
+          onReturnToTournament={
+            match.activeTournamentMatchId ? onReturnToTournament : undefined
+          }
+          onExitToMenu={onExitToMenu}
+        />
+      )}
+
       {/* MATCH RESULT MODAL */}
-      {screen === 'result' && (
+      {screen === 'result' && (!wtcVictorySummary || !showWtcVictoryModal) && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label="Match Result"
-          className="pointer-events-auto fixed inset-0 z-30 bg-[#020612]/90 flex items-center justify-center p-4 land:p-2"
+          className="pointer-events-auto fixed inset-0 z-30 bg-[#020612]/90 flex items-center justify-center p-3 sm:p-4 land:p-2"
         >
-          <div className="w-full max-w-lg land:max-w-2xl max-h-[92dvh] overflow-y-auto rounded-xl bg-[#0b1530] border border-amber-400/70 p-6 sm:p-7 land:p-3 text-center space-y-4 land:space-y-2">
-            <div className="mx-auto w-14 h-14 land:w-8 land:h-8 rounded-full bg-amber-400/15 border border-amber-400/50 flex items-center justify-center">
-              <Trophy className="w-8 h-8 land:w-4 land:h-4 text-amber-400" aria-hidden="true" />
-            </div>
-            <h2 className="font-display text-4xl land:text-2xl font-bold tracking-wider text-amber-400">
-              MATCH RESULT
-            </h2>
-            <p className="text-base land:text-sm font-semibold text-cyan-300">{match.resultSummary}</p>
-
-            <div className="grid grid-cols-2 gap-3 land:gap-2 text-left">
-              {playedInningsList.map(({ num, inn }) => (
-                <div key={num} className="p-3 land:p-2 rounded-lg bg-[#070f24] border border-cyan-500/30">
-                  <div className="text-xs text-slate-400">
-                    {getTeamById(inn.battingTeamId).code} ({num}
-                    {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn)
-                  </div>
-                  <div className="font-display font-mono-num text-2xl land:text-xl font-bold text-white">
-                    {inn.runs}/{inn.wickets}
-                    {inn.declared ? 'd' : ''}
-                  </div>
-                  <div className="text-[11px] font-mono-num text-slate-400">
-                    {formatOvers(inn.ballsBowled)} ov
-                  </div>
+          <div className="w-full max-w-lg lg:max-w-4xl land:max-w-4xl max-h-[92dvh] land:max-h-[94dvh] overflow-y-auto rounded-xl bg-[#0b1530] border border-amber-400/70 p-4 sm:p-6 land:p-3 text-center">
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.12fr)] land:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-4 lg:gap-5 land:gap-3 items-start lg:items-center land:items-center">
+              <div className="space-y-4 land:space-y-2">
+                <div className="mx-auto w-14 h-14 land:w-8 land:h-8 rounded-full bg-amber-400/15 border border-amber-400/50 flex items-center justify-center">
+                  <Trophy className="w-8 h-8 land:w-4 land:h-4 text-amber-400" aria-hidden="true" />
                 </div>
-              ))}
-            </div>
+                <h2 className="font-display text-3xl sm:text-4xl land:text-2xl font-bold tracking-wider text-amber-400">
+                  MATCH RESULT
+                </h2>
+                <p className="text-sm sm:text-base land:text-xs font-semibold text-cyan-300">
+                  {match.resultSummary}
+                </p>
 
-            {playerOfTheMatch ? (
-              <div
-                data-testid="potm-award-card"
-                className="p-3.5 land:p-2.5 rounded-lg bg-[#070f24] border border-amber-400/55 space-y-2.5 land:space-y-1.5 text-left"
-              >
-                <div className="flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <TeamBadge team={getTeamById(playerOfTheMatch.teamId, teamCtx)} size="sm" />
-                    <div className="min-w-0">
-                      <div className="inline-flex items-center gap-1 text-[10px] font-mono-num font-bold uppercase tracking-widest text-amber-300">
-                        <Award className="w-3 h-3 text-amber-400" aria-hidden="true" />
-                        Player of the Match
+                <div className="grid grid-cols-2 gap-3 land:gap-2 text-left">
+                  {playedInningsList.map(({ num, inn }) => (
+                    <div key={num} className="p-3 land:p-2 rounded-lg bg-[#070f24] border border-cyan-500/30">
+                      <div className="text-xs text-slate-400">
+                        {getTeamById(inn.battingTeamId).code} ({num}
+                        {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn)
                       </div>
-                      <div className="text-base land:text-sm font-bold text-white truncate">
-                        {playerOfTheMatch.playerName}
+                      <div className="font-display font-mono-num text-2xl land:text-xl font-bold text-white">
+                        {inn.runs}/{inn.wickets}
+                        {inn.declared ? 'd' : ''}
+                      </div>
+                      <div className="text-[11px] font-mono-num text-slate-400">
+                        {formatOvers(inn.ballsBowled)} ov
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {playerOfTheMatch ? (
+                  <div
+                    data-testid="potm-award-card"
+                    className="p-3.5 land:p-2.5 rounded-lg bg-[#070f24] border border-amber-400/55 space-y-2.5 land:space-y-1.5 text-left"
+                  >
+                    <div className="flex items-center justify-between gap-2.5">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <TeamBadge team={getTeamById(playerOfTheMatch.teamId, teamCtx)} size="sm" />
+                        <div className="min-w-0">
+                          <div className="inline-flex items-center gap-1 text-[10px] font-mono-num font-bold uppercase tracking-widest text-amber-300">
+                            <Award className="w-3 h-3 text-amber-400" aria-hidden="true" />
+                            Player of the Match
+                          </div>
+                          <div className="text-base land:text-sm font-bold text-white truncate">
+                            {playerOfTheMatch.playerName}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="open-awards-modal-btn"
+                        onClick={() => setShowAwardsModal(true)}
+                        className="px-2.5 py-1.5 land:py-1 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono-num text-[11px] land:text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0 whitespace-nowrap"
+                      >
+                        Full Awards ▶
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 text-center font-mono-num">
+                      <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
+                        <div className="text-[9px] uppercase tracking-wider text-slate-400">Runs</div>
+                        <div className="text-sm land:text-xs font-bold text-amber-300 tabular-nums">
+                          {playerOfTheMatch.runs ?? 0}
+                          {playerOfTheMatch.notOut && (playerOfTheMatch.ballsFaced ?? 0) > 0 ? '*' : ''}{' '}
+                          <span className="text-[10px] text-slate-400">
+                            ({playerOfTheMatch.ballsFaced ?? 0})
+                          </span>
+                        </div>
+                      </div>
+                      <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
+                        <div className="text-[9px] uppercase tracking-wider text-slate-400">Wickets</div>
+                        <div className="text-sm land:text-xs font-bold text-rose-400 tabular-nums">
+                          {playerOfTheMatch.wickets ?? 0}
+                          {(playerOfTheMatch.ballsBowled ?? 0) > 0
+                            ? `-${playerOfTheMatch.runsConceded ?? 0}`
+                            : ''}
+                        </div>
+                      </div>
+                      <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
+                        <div className="text-[9px] uppercase tracking-wider text-slate-400">
+                          Strike Rate
+                        </div>
+                        <div className="text-sm land:text-xs font-bold text-cyan-300 tabular-nums">
+                          {(playerOfTheMatch.strikeRate ?? 0).toFixed(1)}
+                        </div>
                       </div>
                     </div>
                   </div>
+                ) : (
+                  topScorer && (
+                    <div className="text-xs font-mono-num text-slate-300">
+                      Top Scorer: <span className="text-amber-300 font-semibold">{topScorer.name}</span>{' '}
+                      {topScorer.runs}({topScorer.balls})
+                    </div>
+                  )
+                )}
+
+                {wtcVictorySummary && (
                   <button
                     type="button"
-                    data-testid="open-awards-modal-btn"
-                    onClick={() => setShowAwardsModal(true)}
-                    className="px-2.5 py-1.5 land:py-1 rounded-md bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/60 text-amber-300 font-mono-num text-[11px] land:text-[10px] font-bold uppercase tracking-wider cursor-pointer shrink-0 whitespace-nowrap"
+                    data-testid="reopen-wtc-victory-btn"
+                    onClick={() => setShowWtcVictoryModal(true)}
+                    className="w-full inline-flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/70 text-amber-300 font-semibold text-xs uppercase tracking-wider cursor-pointer"
                   >
-                    Full Awards ▶
+                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                    WTC Tournament Victory & Squad Stats ▶
                   </button>
-                </div>
+                )}
 
-                <div className="grid grid-cols-3 gap-2 text-center font-mono-num">
-                  <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">Runs</div>
-                    <div className="text-sm land:text-xs font-bold text-amber-300 tabular-nums">
-                      {playerOfTheMatch.runs ?? 0}
-                      {playerOfTheMatch.notOut && (playerOfTheMatch.ballsFaced ?? 0) > 0 ? '*' : ''}{' '}
-                      <span className="text-[10px] text-slate-400">
-                        ({playerOfTheMatch.ballsFaced ?? 0})
-                      </span>
-                    </div>
-                  </div>
-                  <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">Wickets</div>
-                    <div className="text-sm land:text-xs font-bold text-rose-400 tabular-nums">
-                      {playerOfTheMatch.wickets ?? 0}
-                      {(playerOfTheMatch.ballsBowled ?? 0) > 0
-                        ? `-${playerOfTheMatch.runsConceded ?? 0}`
-                        : ''}
-                    </div>
-                  </div>
-                  <div className="px-2 py-1.5 land:py-1 rounded bg-[#0c1a3a] border border-slate-700/70">
-                    <div className="text-[9px] uppercase tracking-wider text-slate-400">
-                      Strike Rate
-                    </div>
-                    <div className="text-sm land:text-xs font-bold text-cyan-300 tabular-nums">
-                      {(playerOfTheMatch.strikeRate ?? 0).toFixed(1)}
-                    </div>
-                  </div>
+                <div className="flex items-center gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={onExitToMenu}
+                    className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 land:py-2 px-4 rounded-lg bg-[#101e42] border border-cyan-500/40 text-cyan-200 hover:border-cyan-300 font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                  >
+                    <Home className="w-4 h-4" aria-hidden="true" />
+                    MAIN MENU
+                  </button>
+                  {match.activeTournamentMatchId ? (
+                    <button
+                      type="button"
+                      onClick={onReturnToTournament}
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 land:py-2 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                    >
+                      <Trophy className="w-4 h-4" aria-hidden="true" />
+                      TOURNAMENT HUB
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      data-start="true"
+                      onClick={onPlayAgain}
+                      className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 land:py-2 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs uppercase tracking-wider cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                      PLAY AGAIN
+                    </button>
+                  )}
                 </div>
               </div>
-            ) : (
-              topScorer && (
-                <div className="text-xs font-mono-num text-slate-300">
-                  Top Scorer: <span className="text-amber-300 font-semibold">{topScorer.name}</span>{' '}
-                  {topScorer.runs}({topScorer.balls})
-                </div>
-              )
-            )}
 
-            <div className="flex items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={onExitToMenu}
-                className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 land:py-2 px-4 rounded-lg bg-[#101e42] border border-cyan-500/40 text-cyan-200 hover:border-cyan-300 font-semibold text-xs uppercase tracking-wider cursor-pointer"
-              >
-                <Home className="w-4 h-4" aria-hidden="true" />
-                MAIN MENU
-              </button>
-              {match.activeTournamentMatchId ? (
-                <button
-                  type="button"
-                  onClick={onReturnToTournament}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 land:py-2 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs uppercase tracking-wider cursor-pointer"
-                >
-                  <Trophy className="w-4 h-4" aria-hidden="true" />
-                  TOURNAMENT HUB
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  data-start="true"
-                  onClick={onPlayAgain}
-                  className="flex-1 inline-flex items-center justify-center gap-2 py-2.5 land:py-2 px-4 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold text-xs uppercase tracking-wider cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                  PLAY AGAIN
-                </button>
-              )}
+              <WagonWheelChart match={match} />
             </div>
           </div>
         </div>

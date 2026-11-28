@@ -65,6 +65,7 @@ import {
   RainChance,
   ScreenId,
   ShotType,
+  TestBallMode,
   TournamentFixture,
   TournamentPlayerStat,
   TournamentState,
@@ -161,6 +162,11 @@ export default function App() {
   );
   const [oversPerDay, setOversPerDay] = useState<30 | 60 | 90>(() =>
     shouldAutoResume && initialSavedSession ? initialSavedSession.match.oversPerDay : 90
+  );
+  const [testBallMode, setTestBallMode] = useState<TestBallMode>(() =>
+    shouldAutoResume && initialSavedSession?.match.testBallMode
+      ? initialSavedSession.match.testBallMode
+      : 'day'
   );
 
   // Tournament & Series state (hydrated from localStorage)
@@ -347,6 +353,11 @@ export default function App() {
     setFormat(chosenFormat);
   }, []);
 
+  const handleSelectTestBallMode = useCallback((chosenBallMode: TestBallMode) => {
+    soundFx.playClick();
+    setTestBallMode(chosenBallMode);
+  }, []);
+
   const handleSelectPitch = useCallback((chosenPitch: PitchCondition) => {
     soundFx.playClick();
     setPitchCondition(chosenPitch);
@@ -444,6 +455,7 @@ export default function App() {
         format,
         pitchCondition,
         rainChance,
+        testBallMode: format === 'test' ? testBallMode : undefined,
         difficulty,
         homeTeamId,
         awayTeamId,
@@ -470,6 +482,7 @@ export default function App() {
       format,
       pitchCondition,
       rainChance,
+      testBallMode,
       difficulty,
       totalOvers,
       oversPerDay,
@@ -739,6 +752,9 @@ export default function App() {
         format: match.format,
         pitchCondition: match.pitchCondition,
         weatherCondition: match.weatherCondition ?? 'clear',
+        testBallMode: match.testBallMode,
+        ballsToday: match.ballsToday,
+        oversPerDay: match.oversPerDay,
         bowlingSide: match.bowlingSide ?? 'over',
         paceSpeedKph,
         spinDegree,
@@ -829,6 +845,9 @@ export default function App() {
         format: match.format,
         pitchCondition: match.pitchCondition,
         weatherCondition: match.weatherCondition ?? 'clear',
+        testBallMode: match.testBallMode,
+        ballsToday: match.ballsToday,
+        oversPerDay: match.oversPerDay,
         bowlingSide: match.bowlingSide ?? 'over',
         paceSpeedKph: bowledSpeed,
         spinDegree: bowledSpinDeg,
@@ -989,6 +1008,7 @@ export default function App() {
       format: match.format,
       pitchCondition: match.pitchCondition,
       rainChance: match.rainChance ?? rainChance,
+      testBallMode: match.testBallMode,
       difficulty: match.difficulty,
       homeTeamId: match.homeTeamId,
       awayTeamId: match.awayTeamId,
@@ -1084,6 +1104,7 @@ export default function App() {
     setAwayTeamId(restoredMatch.awayTeamId);
     setTotalOvers(restoredMatch.originalTotalOvers ?? restoredMatch.totalOvers);
     setOversPerDay(restoredMatch.oversPerDay);
+    setTestBallMode(restoredMatch.testBallMode ?? 'day');
     setActiveFixtureId(restoredMatch.activeTournamentMatchId ?? null);
     setSelectedDeliveryType(restoredDelivery);
     setSelectedDeliveryLength(latest.selectedDeliveryLength);
@@ -1111,15 +1132,20 @@ export default function App() {
     (params: {
       type: TournamentType;
       userTeamId: string;
+      opponentTeamId?: string;
       difficulty: Difficulty;
       pitchCondition: PitchCondition;
       rainChance: RainChance;
       oversPerDay?: 30 | 60 | 90;
       testCount?: 3 | 5;
+      testBallMode?: TestBallMode;
     }) => {
       soundFx.playClick();
       setPitchCondition(params.pitchCondition);
       setRainChance(params.rainChance);
+      if (params.testBallMode) {
+        setTestBallMode(params.testBallMode);
+      }
       if (savedSession?.match.activeTournamentMatchId) {
         clearSavedMatchSession();
         setSavedSession(null);
@@ -1141,6 +1167,22 @@ export default function App() {
     soundFx.playClick();
     setRainChance(nextRain);
     setTournament((prev) => (prev ? { ...prev, rainChance: nextRain } : prev));
+  }, []);
+
+  const handleChangeTournamentBallMode = useCallback((nextBallMode: TestBallMode) => {
+    soundFx.playClick();
+    setTestBallMode(nextBallMode);
+    setTournament((prev) =>
+      prev
+        ? {
+            ...prev,
+            testBallMode: nextBallMode,
+            fixtures: prev.fixtures.map((f) =>
+              f.completed ? f : { ...f, testBallMode: nextBallMode }
+            ),
+          }
+        : prev
+    );
   }, []);
 
   const handleResetCareerStats = useCallback(() => {
@@ -1177,6 +1219,7 @@ export default function App() {
       setFormat(tournament.format);
       setPitchCondition(tournament.pitchCondition ?? 'hard');
       setRainChance(tournament.rainChance ?? 0);
+      setTestBallMode(fixture.testBallMode ?? tournament.testBallMode ?? 'day');
       setDifficulty(tournament.difficulty);
       setHomeTeamId(resolvedHome);
       setAwayTeamId(resolvedAway);
@@ -1345,6 +1388,9 @@ export default function App() {
             match?.pendingDayPopup
         )}
         format={match?.format ?? format}
+        testBallMode={match?.testBallMode ?? testBallMode}
+        ballsToday={match?.ballsToday ?? 0}
+        oversPerDay={match?.oversPerDay ?? oversPerDay}
         pitchCondition={match?.pitchCondition ?? pitchCondition}
         weatherCondition={match?.weatherCondition ?? 'clear'}
         isRainDelay={Boolean(match?.pendingDlsPopup)}
@@ -1360,6 +1406,7 @@ export default function App() {
         screen={screen}
         mode={mode}
         format={format}
+        testBallMode={testBallMode}
         pitchCondition={pitchCondition}
         rainChance={rainChance}
         difficulty={difficulty}
@@ -1376,6 +1423,7 @@ export default function App() {
         onNavigate={handleNavigate}
         onSelectMode={handleSelectMode}
         onSelectFormat={handleSelectFormat}
+        onSelectTestBallMode={handleSelectTestBallMode}
         onSelectPitch={handleSelectPitch}
         onSelectRainChance={handleSelectRainChance}
         onSelectDifficulty={handleSelectDifficulty}
@@ -1399,6 +1447,7 @@ export default function App() {
         onStartTournament={handleStartTournament}
         onChangeTournamentPitch={handleChangeTournamentPitch}
         onChangeTournamentRainChance={handleChangeTournamentRainChance}
+        onChangeTournamentBallMode={handleChangeTournamentBallMode}
         onResetCareerStats={handleResetCareerStats}
         onPlayFixture={handlePlayFixture}
         onSimFixture={handleSimFixture}
@@ -1408,6 +1457,7 @@ export default function App() {
       <GameHud
         screen={screen}
         match={match}
+        tournament={tournament}
         isAnimatingBall={isAnimatingBall}
         aiThinking={aiThinking}
         muted={muted}

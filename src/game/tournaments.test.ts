@@ -7,8 +7,10 @@ import {
   getTestLeadText,
   startNextInnings,
 } from './cricketEngine';
+import { getTeamById } from './teams';
 import {
   combinePlayerStatRecords,
+  computeWtcPct,
   createTournament,
   formatBattingAverage,
   formatStrikeRate,
@@ -295,5 +297,120 @@ test('BGT and Ashes support 3-Test series option, record POTM on fixtures, and a
   assert.equal(ashes3.fixtures.length, 3);
   assert.equal(ashes3.fixtures[0].venue, "Lord's, London");
   assert.equal(ashes3.fixtures[2].venue, 'The Oval, London');
+});
+
+test('WTC 2027 creates 9-nation Test league (36 matches), uses latest 2025-27 Test squads, and finishes at The Oval Final', () => {
+  const wtcTeams = ['ind', 'aus', 'eng', 'sa', 'nz', 'pak', 'sl', 'wi', 'ban'];
+  for (const tid of wtcTeams) {
+    const squad = getTeamById(tid, { tournamentType: 'wtc', format: 'test', totalOvers: 90 });
+    assert.equal(squad.batters.length, 11, `${tid} WTC Test squad should have 11 batters`);
+    assert.equal(new Set(squad.batters).size, 11, `${tid} WTC Test squad batters should be unique`);
+    assert.ok(squad.bowlers.length >= 5, `${tid} WTC Test squad should have at least 5 bowlers`);
+  }
+
+  // Spot check key 2025-2027 WTC Test players per nation
+  const indWtc = getTeamById('ind', { tournamentType: 'wtc' });
+  assert.ok(indWtc.batters.includes('Shubman Gill'));
+  assert.ok(indWtc.batters.includes('Yashasvi Jaiswal'));
+  assert.ok(indWtc.batters.includes('KL Rahul'));
+  assert.ok(indWtc.batters.includes('Rishabh Pant'));
+  assert.ok(indWtc.batters.includes('Jasprit Bumrah'));
+  assert.equal(indWtc.batters.includes('Suryakumar Yadav'), false);
+
+  assert.ok(getTeamById('aus', { tournamentType: 'wtc' }).batters.includes('Nathan Lyon'));
+  assert.ok(getTeamById('eng', { tournamentType: 'wtc' }).batters.includes('Ben Stokes'));
+  assert.ok(getTeamById('sa', { tournamentType: 'wtc' }).batters.includes('Temba Bavuma'));
+  assert.ok(getTeamById('nz', { tournamentType: 'wtc' }).batters.includes('Kane Williamson'));
+  assert.ok(getTeamById('pak', { tournamentType: 'wtc' }).batters.includes('Shan Masood'));
+  assert.ok(getTeamById('sl', { tournamentType: 'wtc' }).batters.includes('Kamindu Mendis'));
+  assert.ok(getTeamById('wi', { tournamentType: 'wtc' }).batters.includes('Shamar Joseph'));
+  assert.ok(getTeamById('ban', { tournamentType: 'wtc' }).batters.includes('Taijul Islam'));
+
+  let wtc = createTournament({
+    type: 'wtc',
+    userTeamId: 'ind',
+    difficulty: 'medium',
+    oversPerDay: 60,
+  });
+  assert.equal(wtc.title, 'ICC World Test Championship 2027');
+  assert.equal(wtc.format, 'test');
+  assert.equal(wtc.oversPerInningsOrDay, 60);
+  assert.equal(wtc.standings.length, 9);
+  assert.equal(wtc.fixtures.length, 36);
+
+  // Each of the 9 nations plays 8 league Tests
+  for (const row of wtc.standings) {
+    const count = wtc.fixtures.filter(
+      (f) => f.homeTeamId === row.teamId || f.awayTeamId === row.teamId
+    ).length;
+    assert.equal(count, 8, `${row.teamId} should have 8 WTC league matches`);
+  }
+
+  // Simulate league stage -> Top 2 advance to WTC 2027 Final at The Oval
+  wtc = simulateStage(wtc);
+  assert.equal(wtc.stage, 'knockouts');
+  const wtcFinal = wtc.fixtures.find((f) => f.round === 'final');
+  assert.ok(wtcFinal, 'WTC Final fixture should be generated');
+  assert.equal(wtcFinal.venue, 'The Oval, London');
+
+  for (const row of wtc.standings) {
+    assert.equal(row.played, 8);
+    assert.ok(computeWtcPct(row) >= 0 && computeWtcPct(row) <= 100);
+  }
+
+  // Verify India's accumulated WTC stats reflect Test squad (no T20-only Suryakumar Yadav)
+  const indWtcStats = Object.values(wtc.playerStats).filter((s) => s.teamId === 'ind');
+  assert.ok(indWtcStats.length > 0);
+  assert.equal(
+    indWtcStats.some((s) => s.playerName === 'Suryakumar Yadav'),
+    false
+  );
+
+  // Simulate Final -> WTC 2027 Champion crowned
+  wtc = simulateStage(wtc);
+  assert.equal(wtc.stage, 'complete');
+  assert.ok(wtc.championTeamId);
+});
+
+test('Bilateral Test Series supports any two Test nations, 3 or 5 Tests, and Day, Night & Pink Ball modes', () => {
+  let pinkSeries = createTournament({
+    type: 'test_series',
+    userTeamId: 'sa',
+    opponentTeamId: 'nz',
+    difficulty: 'medium',
+    pitchCondition: 'green',
+    oversPerDay: 60,
+    testCount: 3,
+    testBallMode: 'pink_ball',
+  });
+  assert.equal(pinkSeries.type, 'test_series');
+  assert.equal(pinkSeries.format, 'test');
+  assert.equal(pinkSeries.testBallMode, 'pink_ball');
+  assert.equal(pinkSeries.testMatchCount, 3);
+  assert.equal(pinkSeries.standings.length, 2);
+  assert.equal(pinkSeries.fixtures.length, 3);
+  assert.match(pinkSeries.title, /SA vs NZ/i);
+  assert.match(pinkSeries.title, /PINK BALL/i);
+  for (const fix of pinkSeries.fixtures) {
+    assert.equal(fix.testBallMode, 'pink_ball');
+  }
+
+  pinkSeries = simulateStage(pinkSeries);
+  assert.equal(pinkSeries.stage, 'complete');
+  assert.ok(pinkSeries.championTeamId);
+  assert.ok(Object.keys(pinkSeries.playerStats).length > 5);
+
+  const nightSeries = createTournament({
+    type: 'test_series',
+    userTeamId: 'ind',
+    opponentTeamId: 'eng',
+    difficulty: 'hard',
+    oversPerDay: 90,
+    testCount: 5,
+    testBallMode: 'night',
+  });
+  assert.equal(nightSeries.testBallMode, 'night');
+  assert.equal(nightSeries.fixtures.length, 5);
+  assert.match(nightSeries.title, /NIGHT TEST/i);
 });
 

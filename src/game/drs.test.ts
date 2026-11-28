@@ -22,6 +22,7 @@ import {
   DRS_TIME_LIMIT_SEC,
   evaluateDrsVerdict,
   getDrsAllowance,
+  getDrsDecisionPathState,
   isEligibleDrsDecision,
 } from './drs';
 import { DeliveryResolution } from './types';
@@ -394,6 +395,7 @@ test('AI Opponent takes DRS when batting (challenging OUT) and when bowling (cha
   let matchAiBatting = createInitialMatchState({
     mode: 'ai',
     format: 'limited',
+    weatherCondition: 'clear',
     difficulty: 'medium',
     homeTeamId: 'ind',
     awayTeamId: 'aus',
@@ -429,6 +431,7 @@ test('AI Opponent takes DRS when batting (challenging OUT) and when bowling (cha
   let matchAiBowling = createInitialMatchState({
     mode: 'ai',
     format: 'limited',
+    weatherCondition: 'clear',
     difficulty: 'medium',
     homeTeamId: 'ind',
     awayTeamId: 'aus',
@@ -664,6 +667,107 @@ test('DRS probability estimates reflect delivery context, honor verdict cutoffs,
     rng: () => 0.5,
   });
   assert.ok(stumpPct >= 8 && stumpPct <= 62);
+});
+
+test('getDrsDecisionPathState tracks Signal -> Review -> Verdict steps and progress', () => {
+  assert.equal(getDrsDecisionPathState({}), null);
+
+  // 1) Bowler challenge pre-signal state
+  const bowlMatch = createInitialMatchState({
+    mode: 'ai',
+    format: 'limited',
+    difficulty: 'medium',
+    homeTeamId: 'ind',
+    awayTeamId: 'aus',
+    totalOvers: 20,
+    homeBatsFirst: false,
+  });
+  const afterDot = applyDeliveryToMatch(
+    bowlMatch,
+    makeSampleResolution({
+      isWicket: false,
+      wicketKind: undefined,
+      outcomeLabel: 'DOT BALL',
+      ballSymbol: '0',
+      deliveryUsed: 'off_spin',
+      lengthUsed: 'full',
+      drsAppeal: undefined,
+    })
+  ).nextState;
+
+  const challengePath = getDrsDecisionPathState({
+    pendingBowlerChallenge: afterDot.pendingBowlerChallenge,
+    bowlerChallengeTimeLeftSec: 6,
+  });
+  assert.ok(challengePath);
+  assert.equal(challengePath.activeStep, 'signal');
+  assert.equal(challengePath.progressPct, 33);
+  assert.equal(challengePath.steps[0].status, 'active');
+  assert.equal(challengePath.steps[1].status, 'upcoming');
+  assert.equal(challengePath.steps[2].status, 'upcoming');
+
+  // 2) Active DRS signal -> third_umpire -> verdict progression
+  const batMatch = createInitialMatchState({
+    mode: 'ai',
+    format: 'limited',
+    difficulty: 'medium',
+    homeTeamId: 'ind',
+    awayTeamId: 'aus',
+    totalOvers: 20,
+    homeBatsFirst: true,
+  });
+  const signalState = beginDrsOrApplyDelivery(batMatch, makeSampleResolution()).nextState;
+  const signalPath = getDrsDecisionPathState({
+    pendingDrsPopup: signalState.pendingDrsPopup,
+    drsTimeLeftSec: 12,
+  });
+  assert.ok(signalPath);
+  assert.equal(signalPath.activeStep, 'signal');
+  assert.equal(signalPath.progressPct, 33);
+  assert.equal(signalPath.steps[0].status, 'active');
+  assert.match(signalPath.headline, /12s to Signal/);
+
+  const reviewState = requestDrsReview(signalState, () => 0.1);
+  const reviewPath = getDrsDecisionPathState({
+    pendingDrsPopup: reviewState.pendingDrsPopup,
+  });
+  assert.ok(reviewPath);
+  assert.equal(reviewPath.activeStep, 'review');
+  assert.equal(reviewPath.progressPct, 66);
+  assert.equal(reviewPath.steps[0].status, 'completed');
+  assert.equal(reviewPath.steps[1].status, 'active');
+  assert.equal(reviewPath.steps[2].status, 'upcoming');
+
+  const verdictState = revealDrsVerdict(reviewState);
+  const verdictPath = getDrsDecisionPathState({
+    pendingDrsPopup: verdictState.pendingDrsPopup,
+  });
+  assert.ok(verdictPath);
+  assert.equal(verdictPath.activeStep, 'verdict');
+  assert.equal(verdictPath.progressPct, 100);
+  assert.equal(verdictPath.steps[0].status, 'completed');
+  assert.equal(verdictPath.steps[1].status, 'completed');
+  assert.equal(verdictPath.steps[2].status, 'completed');
+
+  // 3) Umpire Stumping Referral starts directly at step 2 ('review') with Ump Ref completed
+  const stumpState = beginDrsOrApplyDelivery(
+    batMatch,
+    makeSampleResolution({
+      wicketKind: 'Stumped',
+      outcomeLabel: 'STUMPED APPEAL',
+      drsAppeal: { appealType: 'Stumped', onFieldDecision: 'NOT_OUT' },
+    })
+  ).nextState;
+  const stumpPath = getDrsDecisionPathState({
+    pendingDrsPopup: stumpState.pendingDrsPopup,
+  });
+  assert.ok(stumpPath);
+  assert.equal(stumpPath.isUmpireReferral, true);
+  assert.equal(stumpPath.activeStep, 'review');
+  assert.equal(stumpPath.progressPct, 66);
+  assert.equal(stumpPath.steps[0].label, 'Ump Ref');
+  assert.equal(stumpPath.steps[0].status, 'completed');
+  assert.equal(stumpPath.steps[1].status, 'active');
 });
 
 

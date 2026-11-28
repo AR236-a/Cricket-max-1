@@ -1,4 +1,5 @@
 import {
+  BowlerDrsChallenge,
   BowlingSide,
   DeliveryLength,
   DeliveryResolution,
@@ -7,6 +8,7 @@ import {
   DrsBallTrackingData,
   DrsOnFieldDecision,
   DrsProbabilityEstimate,
+  DrsPromptState,
   DrsStumpingData,
   DrsThirdUmpireOutcome,
   MatchFormat,
@@ -14,6 +16,205 @@ import {
   ShotType,
   WeatherCondition,
 } from './types';
+
+export type DrsPathStepId = 'signal' | 'review' | 'verdict';
+export type DrsPathStepStatus = 'upcoming' | 'active' | 'completed';
+
+export interface DrsDecisionPathStep {
+  id: DrsPathStepId;
+  number: 1 | 2 | 3;
+  label: string;
+  detail: string;
+  status: DrsPathStepStatus;
+}
+
+export interface DrsDecisionPathState {
+  activeStep: DrsPathStepId;
+  progressPct: 33 | 66 | 100;
+  isUmpireReferral: boolean;
+  isOpponentReview: boolean;
+  appealType: DrsAppealType;
+  verdictTone: 'pending' | 'out' | 'not_out' | 'umpires_call';
+  headline: string;
+  steps: [DrsDecisionPathStep, DrsDecisionPathStep, DrsDecisionPathStep];
+}
+
+export function getDrsDecisionPathState(params: {
+  pendingDrsPopup?: DrsPromptState | null;
+  pendingBowlerChallenge?: BowlerDrsChallenge | null;
+  drsTimeLeftSec?: number;
+  bowlerChallengeTimeLeftSec?: number;
+}): DrsDecisionPathState | null {
+  const { pendingDrsPopup, pendingBowlerChallenge } = params;
+
+  if (pendingDrsPopup) {
+    const isUmpireReferral = pendingDrsPopup.referralKind === 'umpire_stumping';
+    const isOpponentReview = !pendingDrsPopup.triggeredByUser && !isUmpireReferral;
+    const appealType = pendingDrsPopup.appealType;
+    const reviewTech = appealType === 'LBW' ? 'UltraEdge & Tracking' : 'Side-On Crease Cam';
+
+    if (pendingDrsPopup.phase === 'signal') {
+      const secs = Math.max(0, params.drsTimeLeftSec ?? pendingDrsPopup.timeLimitSec);
+      return {
+        activeStep: 'signal',
+        progressPct: 33,
+        isUmpireReferral,
+        isOpponentReview,
+        appealType,
+        verdictTone: 'pending',
+        headline: `${pendingDrsPopup.onFieldDecision === 'OUT' ? 'OUT' : 'NOT OUT'} (${appealType}) · ${secs}s to Signal`,
+        steps: [
+          {
+            id: 'signal',
+            number: 1,
+            label: 'Signal',
+            detail: `Signal "T" (${secs}s)`,
+            status: 'active',
+          },
+          {
+            id: 'review',
+            number: 2,
+            label: 'Review',
+            detail: reviewTech,
+            status: 'upcoming',
+          },
+          {
+            id: 'verdict',
+            number: 3,
+            label: 'Verdict',
+            detail: 'Big Screen',
+            status: 'upcoming',
+          },
+        ],
+      };
+    }
+
+    if (pendingDrsPopup.phase === 'third_umpire') {
+      return {
+        activeStep: 'review',
+        progressPct: 66,
+        isUmpireReferral,
+        isOpponentReview,
+        appealType,
+        verdictTone: 'pending',
+        headline: isUmpireReferral
+          ? '3rd Umpire Stumping Check'
+          : isOpponentReview
+          ? 'Opponent DRS · 3rd Umpire Checking'
+          : '3rd Umpire Review in Progress',
+        steps: [
+          {
+            id: 'signal',
+            number: 1,
+            label: isUmpireReferral ? 'Ump Ref' : 'Signal',
+            detail: isUmpireReferral ? 'Referred Upstairs' : '"T" Signaled',
+            status: 'completed',
+          },
+          {
+            id: 'review',
+            number: 2,
+            label: 'Review',
+            detail: reviewTech,
+            status: 'active',
+          },
+          {
+            id: 'verdict',
+            number: 3,
+            label: 'Verdict',
+            detail: 'Awaiting Screen',
+            status: 'upcoming',
+          },
+        ],
+      };
+    }
+
+    const finalOut = Boolean(
+      pendingDrsPopup.finalDecisionIsOut ?? pendingDrsPopup.onFieldDecision === 'OUT'
+    );
+    const isUc = pendingDrsPopup.thirdUmpireOutcome === 'UMPIRES_CALL';
+    const verdictTone: DrsDecisionPathState['verdictTone'] = isUc
+      ? 'umpires_call'
+      : finalOut
+      ? 'out'
+      : 'not_out';
+    const retentionTag = isUmpireReferral
+      ? 'No DRS Used'
+      : pendingDrsPopup.reviewRetained
+      ? 'Review Kept'
+      : 'Review Lost';
+
+    return {
+      activeStep: 'verdict',
+      progressPct: 100,
+      isUmpireReferral,
+      isOpponentReview,
+      appealType,
+      verdictTone,
+      headline: `${isUc ? "Umpire's Call · " : ''}${finalOut ? 'OUT' : 'NOT OUT'} (${retentionTag})`,
+      steps: [
+        {
+          id: 'signal',
+          number: 1,
+          label: isUmpireReferral ? 'Ump Ref' : 'Signal',
+          detail: isUmpireReferral ? 'Sent Upstairs' : '"T" Signaled',
+          status: 'completed',
+        },
+        {
+          id: 'review',
+          number: 2,
+          label: 'Review',
+          detail: 'Checks Complete',
+          status: 'completed',
+        },
+        {
+          id: 'verdict',
+          number: 3,
+          label: 'Verdict',
+          detail: `${finalOut ? 'OUT' : 'NOT OUT'} · ${retentionTag}`,
+          status: 'completed',
+        },
+      ],
+    };
+  }
+
+  if (pendingBowlerChallenge) {
+    const secs = Math.max(0, params.bowlerChallengeTimeLeftSec ?? pendingBowlerChallenge.timeLimitSec);
+    return {
+      activeStep: 'signal',
+      progressPct: 33,
+      isUmpireReferral: false,
+      isOpponentReview: false,
+      appealType: 'LBW',
+      verdictTone: 'pending',
+      headline: `Appeal vs ${pendingBowlerChallenge.strikerName} · ${secs}s to Signal`,
+      steps: [
+        {
+          id: 'signal',
+          number: 1,
+          label: 'Signal',
+          detail: `Challenge (${secs}s)`,
+          status: 'active',
+        },
+        {
+          id: 'review',
+          number: 2,
+          label: 'Review',
+          detail: '3rd Umpire',
+          status: 'upcoming',
+        },
+        {
+          id: 'verdict',
+          number: 3,
+          label: 'Verdict',
+          detail: 'Big Screen',
+          status: 'upcoming',
+        },
+      ],
+    };
+  }
+
+  return null;
+}
 
 export const DRS_TIME_LIMIT_SEC = 15;
 

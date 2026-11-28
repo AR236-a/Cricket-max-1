@@ -51,6 +51,9 @@ function normalizeInningsReviews(
     recentPitchBalls: Array.isArray(inn.recentPitchBalls)
       ? inn.recentPitchBalls.slice(-6)
       : [],
+    wagonWheelShots: Array.isArray(inn.wagonWheelShots)
+      ? inn.wagonWheelShots
+      : [],
   };
 }
 

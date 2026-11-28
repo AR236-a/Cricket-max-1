@@ -1,5 +1,12 @@
 import { buildDeliveryCommentary } from './commentary';
 import {
+  computeTestBallModifiers,
+  getConditionsForecast,
+  getTestSessionVisuals,
+  TEST_BALL_META,
+  TEST_BALL_MODES,
+} from './conditions';
+import {
   calculateDlsResourcePct,
   calculateDlsTarget,
   computeRainReduction,
@@ -53,11 +60,22 @@ import {
   RainChance,
   ShotType,
   TeamFormatContext,
+  TestBallMode,
+  WagonWheelShotRecord,
   WeatherCondition,
   WicketKind,
 } from './types';
+import { resolveWagonWheelZone } from './wagonWheel';
 
-export { RAIN_CHANCE_OPTIONS, WEATHER_META };
+export {
+  computeTestBallModifiers,
+  getConditionsForecast,
+  getTestSessionVisuals,
+  RAIN_CHANCE_OPTIONS,
+  TEST_BALL_META,
+  TEST_BALL_MODES,
+  WEATHER_META,
+};
 
 export const SHOT_META: Record<
   ShotType,
@@ -144,7 +162,7 @@ export const PITCH_META: Record<
     description: 'Live grass seam & swing movement — rewards fast & seam bowlers',
   },
   dry: {
-    label: 'DRY',
+    label: 'DUSTY',
     shortLabel: 'Spin & Turn',
     badgeColor: 'text-orange-300 border-orange-400/60',
     description: 'Dusty turning surface — sharp grip & turn for all spin variations',
@@ -281,6 +299,7 @@ export function createInningsState(
     currentOverWickets: 0,
     overHistory: [],
     recentPitchBalls: [],
+    wagonWheelShots: [],
     strikerIndex: 0,
     nonStrikerIndex: 1,
     nextBatterIndex: 2,
@@ -298,6 +317,7 @@ export function createInningsState(
 export function createInitialMatchState(params: {
   mode: GameMode;
   format?: MatchFormat;
+  testBallMode?: TestBallMode;
   pitchCondition?: PitchCondition;
   weatherCondition?: WeatherCondition;
   rainChance?: RainChance;
@@ -312,6 +332,7 @@ export function createInitialMatchState(params: {
   activeTournamentMatchId?: string;
 }): MatchState {
   const format: MatchFormat = params.format ?? 'limited';
+  const testBallMode: TestBallMode = params.testBallMode ?? 'day';
   const pitchCondition: PitchCondition = params.pitchCondition ?? 'hard';
   const rainChance: RainChance = params.rainChance ?? 0;
   const weatherCondition: WeatherCondition =
@@ -329,9 +350,10 @@ export function createInitialMatchState(params: {
   const openingPair = `${innings1.batters[0]?.name ?? 'Opener'} & ${innings1.batters[1]?.name ?? 'Partner'}`;
   const pitchMeta = PITCH_META[pitchCondition];
   const weatherMeta = WEATHER_META[weatherCondition];
+  const ballMeta = TEST_BALL_META[testBallMode];
   const formatTag =
     format === 'test'
-      ? `Test Match (Day 1 · ${oversPerDay} ov/day · ${pitchMeta.label} Pitch · ${weatherMeta.label})`
+      ? `${ballMeta.label} (Day 1 · ${oversPerDay} ov/day · ${ballMeta.ballName} · ${pitchMeta.label} Pitch · ${weatherMeta.label})`
       : `${effectiveOvers}-Over Match (${pitchMeta.label} Pitch · ${weatherMeta.label}${
           rainChance > 0 ? ` · ${rainChance}% Rain` : ''
         })`;
@@ -345,6 +367,7 @@ export function createInitialMatchState(params: {
   return {
     mode: params.mode,
     format,
+    testBallMode: format === 'test' ? testBallMode : undefined,
     pitchCondition,
     weatherCondition,
     rainChance,
@@ -685,6 +708,9 @@ export function resolveDelivery(params: {
   strikerName: string;
   bowlerName: string;
   format?: MatchFormat;
+  testBallMode?: TestBallMode;
+  ballsToday?: number;
+  oversPerDay?: number;
   pitchCondition?: PitchCondition;
   weatherCondition?: WeatherCondition;
   bowlingSide?: BowlingSide;
@@ -819,6 +845,18 @@ export function resolveDelivery(params: {
   wicketMod += weatherMods.wicketMod;
   boundaryMod += weatherMods.boundaryMod;
   dotMod += weatherMods.dotMod;
+
+  // Test Match Day / Night / Pink-Ball modifiers
+  const testBallMods = computeTestBallModifiers({
+    format: params.format ?? 'limited',
+    testBallMode: params.testBallMode,
+    deliveryType,
+    ballsToday: params.ballsToday,
+    oversPerDay: params.oversPerDay,
+  });
+  wicketMod += testBallMods.wicketMod;
+  boundaryMod += testBallMods.boundaryMod;
+  dotMod += testBallMods.dotMod;
 
   // Bowler Pace Speed (120–155 kph) or Spinner Turn Degree (1°–12°) modifiers
   if (appliedPaceSpeedKph !== undefined) {
@@ -1495,6 +1533,30 @@ function applyDeliveryToMatchCore(
   };
   const recentPitchBalls = appendRecentPitchBall(active.recentPitchBalls, pitchRecord);
 
+  const prevWagonShots = active.wagonWheelShots ?? [];
+  let wagonWheelShots = prevWagonShots;
+  if (!resolution.isWicket && resolution.runs > 0) {
+    const zoneInfo = resolveWagonWheelZone(resolution.hitAngleRad);
+    const shotRecord: WagonWheelShotRecord = {
+      id: ballsBowled,
+      overBall: overBallLabel,
+      batterIndex: active.strikerIndex,
+      batterName: dismissedBatterName,
+      battingHand: getBattingHand(dismissedBatterName),
+      bowlerName: overBowlerName,
+      runs: resolution.runs,
+      isBoundaryFour: resolution.isBoundaryFour,
+      isBoundarySix: resolution.isBoundarySix,
+      shotUsed: resolution.shotUsed,
+      hitAngleRad: resolution.hitAngleRad,
+      hitDistanceFactor: resolution.hitDistanceFactor,
+      zoneId: zoneInfo.zoneId,
+      zoneLabel: zoneInfo.zoneLabel,
+      side: zoneInfo.side,
+    };
+    wagonWheelShots = [...prevWagonShots, shotRecord];
+  }
+
   const updatedInnings: InningsState = {
     ...active,
     runs,
@@ -1505,6 +1567,7 @@ function applyDeliveryToMatchCore(
     currentOverWickets,
     overHistory,
     recentPitchBalls,
+    wagonWheelShots,
     strikerIndex,
     nonStrikerIndex,
     nextBatterIndex,
@@ -2391,6 +2454,7 @@ export const startSecondInnings = startNextInnings;
  */
 export function simulateFullMatch(params: {
   format: MatchFormat;
+  testBallMode?: TestBallMode;
   pitchCondition?: PitchCondition;
   rainChance?: RainChance;
   difficulty: Difficulty;
@@ -2406,6 +2470,7 @@ export function simulateFullMatch(params: {
   let state = createInitialMatchState({
     mode: 'ai',
     format: params.format,
+    testBallMode: params.testBallMode,
     pitchCondition,
     rainChance,
     difficulty: params.difficulty,
@@ -2439,6 +2504,9 @@ export function simulateFullMatch(params: {
       strikerName: striker?.name ?? 'Batter',
       bowlerName: active.bowlerName,
       format: params.format,
+      testBallMode: state.testBallMode,
+      ballsToday: state.ballsToday,
+      oversPerDay: state.oversPerDay,
       pitchCondition,
       weatherCondition: state.weatherCondition ?? 'clear',
       rng,

@@ -1,5 +1,10 @@
 import React, { useState } from 'react';
-import { PITCH_META, RAIN_CHANCE_OPTIONS } from '../game/cricketEngine';
+import {
+  PITCH_META,
+  RAIN_CHANCE_OPTIONS,
+  TEST_BALL_META,
+  TEST_BALL_MODES,
+} from '../game/cricketEngine';
 import { getTeamById, getTeamsByLeague } from '../game/teams';
 import {
   Difficulty,
@@ -9,6 +14,7 @@ import {
   PitchCondition,
   RainChance,
   ScreenId,
+  TestBallMode,
 } from '../game/types';
 import { TeamBadge } from './TeamBadge';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -18,9 +24,12 @@ import {
   ClipboardList,
   CloudRain,
   Coins,
+  Moon,
   Play,
   RotateCcw,
   Shield,
+  Sun,
+  Sunset,
   Trash2,
   Trophy,
   Users,
@@ -31,6 +40,7 @@ interface MenuFlowProps {
   screen: ScreenId;
   mode: GameMode;
   format: MatchFormat;
+  testBallMode: TestBallMode;
   pitchCondition: PitchCondition;
   rainChance: RainChance;
   difficulty: Difficulty;
@@ -47,6 +57,7 @@ interface MenuFlowProps {
   onNavigate: (screen: ScreenId) => void;
   onSelectMode: (mode: GameMode) => void;
   onSelectFormat: (format: MatchFormat) => void;
+  onSelectTestBallMode: (mode: TestBallMode) => void;
   onSelectPitch: (pitch: PitchCondition) => void;
   onSelectRainChance: (rainChance: RainChance) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
@@ -64,6 +75,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
   screen,
   mode,
   format,
+  testBallMode,
   pitchCondition,
   rainChance,
   homeTeamId,
@@ -77,6 +89,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
   onNavigate,
   onSelectMode,
   onSelectFormat,
+  onSelectTestBallMode,
   onSelectPitch,
   onSelectRainChance,
   onSelectDifficulty,
@@ -91,7 +104,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
 }) => {
   const [league, setLeague] = useState<LeagueId>('international');
   const [showSquads, setShowSquads] = useState(false);
-  const [rosterFormat, setRosterFormat] = useState<'t20' | 'odi'>('t20');
+  const [rosterFormat, setRosterFormat] = useState<'t20' | 'odi' | 'test'>('t20');
 
   if (
     screen === 'playing' ||
@@ -104,14 +117,18 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
     return null;
   }
 
-  const homeTeam = homeTeamId ? getTeamById(homeTeamId) : null;
-  const awayTeam = awayTeamId ? getTeamById(awayTeamId) : null;
-  const leagueTeams = getTeamsByLeague(
-    league,
-    league === 'international' && format === 'limited' && rosterFormat === 'odi'
-      ? { format: 'limited', totalOvers: 50 }
-      : undefined
-  );
+  const effectiveTeamCtx = format === 'test' ? { format: 'test' as const } : undefined;
+  const homeTeam = homeTeamId ? getTeamById(homeTeamId, effectiveTeamCtx) : null;
+  const awayTeam = awayTeamId ? getTeamById(awayTeamId, effectiveTeamCtx) : null;
+  const effectiveRosterCtx =
+    league === 'international'
+      ? format === 'test' || rosterFormat === 'test'
+        ? { format: 'test' as const }
+        : rosterFormat === 'odi'
+        ? { format: 'limited' as const, totalOvers: 50 }
+        : undefined
+      : undefined;
+  const leagueTeams = getTeamsByLeague(league, effectiveRosterCtx);
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col items-center overflow-y-auto p-4 sm:p-6 land:p-3">
@@ -419,7 +436,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
           {showSquads ? (
             <div className="w-full space-y-3 overflow-y-auto pr-1 max-h-[54vh] land:max-h-none land:overflow-visible">
               {league === 'international' && format === 'limited' && (
-                <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#081024] border border-cyan-500/30 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#081024] border border-cyan-500/30 text-xs">
                   <span className="text-slate-300 font-medium">International Format Squad:</span>
                   <div className="inline-flex items-center p-0.5 rounded-md bg-[#0b1530] border border-cyan-500/35">
                     <button
@@ -444,6 +461,18 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
                       }`}
                     >
                       ODI (50 Ov)
+                    </button>
+                    <button
+                      type="button"
+                      data-testid="roster-test-toggle"
+                      onClick={() => setRosterFormat('test')}
+                      className={`px-2.5 py-1 rounded text-[11px] font-semibold cursor-pointer ${
+                        rosterFormat === 'test'
+                          ? 'bg-rose-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      Test / WTC
                     </button>
                   </div>
                 </div>
@@ -619,6 +648,53 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
                 : `${rainChance}% rain threat — drives dynamic Overcast & Drizzle swing/visibility shifts during play.`}
             </p>
           </div>
+
+          {format === 'test' && (
+            <div className="w-full max-w-xl mb-5 land:mb-2.5">
+              <div className="text-[11px] font-semibold tracking-[0.2em] text-slate-300 uppercase mb-2 land:mb-1 text-center">
+                Test Session &amp; Match Ball
+              </div>
+              <div className="grid grid-cols-3 gap-2.5 land:gap-1.5">
+                {TEST_BALL_MODES.map((bm) => {
+                  const meta = TEST_BALL_META[bm];
+                  const selected = testBallMode === bm;
+                  return (
+                    <button
+                      key={bm}
+                      type="button"
+                      data-testid={`menu-test-ball-${bm}`}
+                      aria-pressed={selected}
+                      onClick={() => onSelectTestBallMode(bm)}
+                      className={`flex flex-col items-center text-center px-2.5 py-2 land:py-1 rounded-xl border transition-colors cursor-pointer ${
+                        selected
+                          ? bm === 'day'
+                            ? 'bg-amber-400 text-slate-950 border-amber-300'
+                            : 'bg-pink-500 text-white border-pink-300'
+                          : 'bg-[#0b1530]/95 border-cyan-500/30 hover:border-cyan-300 text-slate-300'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1 font-display text-base land:text-sm font-bold tracking-wider">
+                        {bm === 'day' ? (
+                          <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        ) : bm === 'night' ? (
+                          <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        ) : (
+                          <Sunset className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        )}
+                        {meta.label}
+                      </span>
+                      <span className={`text-[10px] font-medium ${selected ? 'opacity-95 font-semibold' : 'text-cyan-200/85'}`}>
+                        {meta.shortLabel}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-1.5 land:mt-1 text-[11px] land:text-[10px] text-slate-300 text-center">
+                {TEST_BALL_META[testBallMode].description}
+              </p>
+            </div>
+          )}
 
           {format === 'test' ? (
             <div className="grid grid-cols-3 gap-4 land:gap-2.5 w-full max-w-lg">

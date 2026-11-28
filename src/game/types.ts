@@ -15,6 +15,7 @@ export type ScreenId =
 
 export type GameMode = 'ai' | 'pvp';
 export type MatchFormat = 'limited' | 'test';
+export type TestBallMode = 'day' | 'night' | 'pink_ball';
 export type PitchCondition = 'hard' | 'green' | 'dry';
 export type WeatherCondition = 'clear' | 'overcast' | 'windy' | 'humid' | 'drizzle';
 export type RainChance = 0 | 25 | 50 | 75 | 100;
@@ -24,9 +25,11 @@ export type LeagueId = 'international' | 'ipl';
 export type TournamentType =
   | 't20_wc'
   | 'odi_wc'
+  | 'wtc'
   | 'ipl'
   | 'ashes'
-  | 'bgt';
+  | 'bgt'
+  | 'test_series';
 
 export type ShotType =
   | 'drive'
@@ -133,6 +136,53 @@ export interface PlayerOfTournamentAward {
   points: number;
 }
 
+export interface WtcSquadMemberStat {
+  playerName: string;
+  role: 'BAT' | 'BOWL' | 'AR';
+  matches: number;
+  inningsBatted: number;
+  runs: number;
+  ballsFaced: number;
+  battingAverage: string;
+  strikeRate: string;
+  highScore: number;
+  highScoreNotOut: boolean;
+  wickets: number;
+  ballsBowled: number;
+  oversBowled: string;
+  runsConceded: number;
+  economy: string;
+}
+
+export interface WtcVictorySummary {
+  championTeamId: string;
+  runnerUpTeamId: string | null;
+  isDraw: boolean;
+  finalVenue: string;
+  finalSummary: string;
+  oversPerDay: number;
+  leagueRecord: {
+    played: number;
+    won: number;
+    lost: number;
+    drawn: number;
+    points: number;
+    pct: number;
+  } | null;
+  squadTotals: {
+    totalRuns: number;
+    totalWickets: number;
+    totalFours: number;
+    totalSixes: number;
+    matchesPlayed: number;
+  };
+  playerOfTheTournament: PlayerOfTournamentAward | null;
+  playerOfTheFinal: PlayerOfMatchAward | null;
+  topRunScorer: WtcSquadMemberStat | null;
+  topWicketTaker: WtcSquadMemberStat | null;
+  squadMembers: WtcSquadMemberStat[];
+}
+
 export interface PlayerProfile {
   name: string;
   battingHand: BattingHand;
@@ -151,6 +201,8 @@ export interface Team {
   bowlers: string[];
   odiBatters?: string[];
   odiBowlers?: string[];
+  testBatters?: string[];
+  testBowlers?: string[];
 }
 
 export interface TeamFormatContext {
@@ -333,6 +385,38 @@ export interface PitchBallRecord {
   spinDegree?: number;
 }
 
+export type WagonWheelSide = 'off' | 'leg';
+
+export type WagonWheelZoneId =
+  | 'long_off'
+  | 'cover'
+  | 'point'
+  | 'third_man'
+  | 'long_on'
+  | 'mid_wicket'
+  | 'square_leg'
+  | 'fine_leg';
+
+export type WagonWheelFilter = 'all' | 'boundaries' | 'rotation';
+
+export interface WagonWheelShotRecord {
+  id: number;
+  overBall: string;
+  batterIndex: number;
+  batterName: string;
+  battingHand: BattingHand;
+  bowlerName: string;
+  runs: number;
+  isBoundaryFour: boolean;
+  isBoundarySix: boolean;
+  shotUsed: ShotType;
+  hitAngleRad: number;
+  hitDistanceFactor: number;
+  zoneId: WagonWheelZoneId;
+  zoneLabel: string;
+  side: WagonWheelSide;
+}
+
 export interface InningsState {
   battingTeamId: string;
   bowlingTeamId: string;
@@ -347,6 +431,7 @@ export interface InningsState {
   currentOverWickets: number;
   overHistory: OverProgressPoint[];
   recentPitchBalls?: PitchBallRecord[];
+  wagonWheelShots?: WagonWheelShotRecord[];
   strikerIndex: number;
   nonStrikerIndex: number;
   nextBatterIndex: number;
@@ -393,6 +478,7 @@ export interface CommentaryEntry {
 export interface MatchState {
   mode: GameMode;
   format: MatchFormat;
+  testBallMode?: TestBallMode;
   pitchCondition: PitchCondition;
   weatherCondition?: WeatherCondition;
   rainChance?: RainChance;
@@ -484,6 +570,7 @@ export interface TournamentFixture {
   summary: string;
   homeScoreText?: string;
   awayScoreText?: string;
+  testBallMode?: TestBallMode;
   potm?: PlayerOfMatchAward;
 }
 
@@ -509,11 +596,13 @@ export interface TournamentState {
   type: TournamentType;
   title: string;
   format: MatchFormat;
+  testBallMode?: TestBallMode;
   pitchCondition: PitchCondition;
   rainChance?: RainChance;
   oversPerInningsOrDay: number; // 20 for T20/IPL, 50 for ODI, 30/60/90 for Test Series
   testMatchCount?: 3 | 5;
   userTeamId: string;
+  opponentTeamId?: string;
   difficulty: Difficulty;
   stage: 'league' | 'knockouts' | 'series' | 'complete';
   standings: StandingRow[];

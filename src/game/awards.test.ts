@@ -4,9 +4,11 @@ import {
   computePlayerOfTheMatch,
   computePlayerOfTheTournament,
   computePostMatchAwards,
+  computeWtcSquadVictorySummary,
+  isWtcFinalVictoryContext,
 } from './awards';
 import { applyDeliveryToMatch, createInitialMatchState, startSecondInnings } from './cricketEngine';
-import { createTournament, simulateNextMatches } from './tournaments';
+import { createTournament, simulateNextMatches, simulateTournamentFixture } from './tournaments';
 
 test('computePlayerOfTheMatch selects standout performer with structured runs, wickets, strike rate, and honors', () => {
   let match = createInitialMatchState({
@@ -106,3 +108,56 @@ test('computePlayerOfTheTournament returns Player of the Series / Tournament for
   assert.ok(pottIpl.playerName.length > 0);
   assert.ok(pottIpl.matches >= 1);
 });
+
+test('computeWtcSquadVictorySummary and isWtcFinalVictoryContext summarize WTC 2027 champion squad stats', () => {
+  let wtc = createTournament({
+    type: 'wtc',
+    userTeamId: 'ind',
+    difficulty: 'medium',
+    oversPerDay: 90,
+  });
+
+  // Simulate league stage
+  for (const fix of wtc.fixtures) {
+    wtc = simulateTournamentFixture(wtc, fix.id);
+  }
+  assert.equal(wtc.stage, 'knockouts');
+  const wtcFinal = wtc.fixtures.find((f) => f.id === 'wtc-final');
+  assert.ok(wtcFinal);
+
+  // Simulate WTC Final
+  wtc = simulateTournamentFixture(wtc, wtcFinal.id);
+  assert.equal(wtc.stage, 'complete');
+  assert.ok(wtc.championTeamId);
+
+  const syntheticFinalMatch = createInitialMatchState({
+    mode: 'ai',
+    format: 'test',
+    difficulty: 'medium',
+    homeTeamId: wtcFinal.homeTeamId,
+    awayTeamId: wtcFinal.awayTeamId,
+    totalOvers: 90,
+    oversPerDay: 90,
+    homeBatsFirst: true,
+    activeTournamentMatchId: 'wtc-final',
+  });
+  syntheticFinalMatch.matchComplete = true;
+  syntheticFinalMatch.winnerTeamId = wtc.championTeamId;
+  syntheticFinalMatch.resultSummary = 'WTC 2027 Final Complete';
+
+  assert.equal(isWtcFinalVictoryContext(syntheticFinalMatch, wtc), true);
+  assert.equal(isWtcFinalVictoryContext({ ...syntheticFinalMatch, format: 'limited', activeTournamentMatchId: 'odi-final' }, wtc), false);
+
+  const summary = computeWtcSquadVictorySummary({ tournament: wtc, match: syntheticFinalMatch });
+  assert.ok(summary);
+  assert.equal(summary.finalVenue, 'The Oval, London');
+  assert.equal(summary.championTeamId, wtc.championTeamId);
+  assert.ok(summary.squadMembers.length >= 11);
+  assert.ok(summary.squadTotals.totalRuns > 0);
+  assert.ok(summary.squadTotals.totalWickets > 0);
+  assert.ok(summary.topRunScorer);
+  assert.ok(summary.topWicketTaker);
+  assert.ok(summary.leagueRecord);
+  assert.equal(summary.leagueRecord.played, 8);
+});
+

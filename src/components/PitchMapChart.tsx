@@ -585,7 +585,7 @@ export const PitchMapChart: React.FC<PitchMapChartProps> = ({
       </div>
 
       {/* Mobile, Tablet Portrait & Landscape Phone compact toggle button */}
-      <div className="lg:hidden land:!block absolute right-3 top-12 land:right-2.5 land:top-9 z-20 pointer-events-auto">
+      <div className="lg:hidden land:!block absolute right-3 top-[72px] sm:top-12 land:right-2.5 land:top-9 z-20 pointer-events-auto">
         <button
           type="button"
           data-testid="pitch-map-mobile-toggle"

@@ -1,3 +1,4 @@
+import { TEST_BALL_META } from './conditions';
 import { computePlayerOfTheMatch } from './awards';
 import { simulateFullMatch } from './cricketEngine';
 import { getTeamById } from './teams';
@@ -7,6 +8,7 @@ import {
   PitchCondition,
   RainChance,
   StandingRow,
+  TestBallMode,
   TournamentFixture,
   TournamentPlayerStat,
   TournamentState,
@@ -76,8 +78,17 @@ function generateIplLeagueSchedule(teams: string[]): Array<[string, string]> {
   return [...firstLeg, ...returnLeg];
 }
 
-export function sortStandings(rows: StandingRow[]): StandingRow[] {
+export function computeWtcPct(row: StandingRow): number {
+  if (row.played <= 0) return 0;
+  return Number(((row.points / (row.played * 12)) * 100).toFixed(2));
+}
+
+export function sortStandings(rows: StandingRow[], sortByPct = false): StandingRow[] {
   return [...rows].sort((a, b) => {
+    if (sortByPct) {
+      const pctDiff = computeWtcPct(b) - computeWtcPct(a);
+      if (Math.abs(pctDiff) > 0.001) return pctDiff;
+    }
     if (b.points !== a.points) return b.points - a.points;
     if (b.won !== a.won) return b.won - a.won;
     return b.nrr - a.nrr;
@@ -242,23 +253,39 @@ export function combinePlayerStatRecords(
   return combined;
 }
 
+const TEST_NATION_HOME_VENUES: Record<string, string[]> = {
+  ind: ['Narendra Modi Stadium, Ahmedabad', 'Wankhede Stadium, Mumbai', 'Eden Gardens, Kolkata'],
+  aus: ['Adelaide Oval, Adelaide', 'MCG, Melbourne', 'SCG, Sydney', 'Perth Stadium, Perth', 'The Gabba, Brisbane'],
+  eng: ["Lord's, London", 'Edgbaston, Birmingham', 'Headingley, Leeds', 'The Oval, London'],
+  sa: ['Newlands, Cape Town', 'Wanderers, Johannesburg', 'SuperSport Park, Centurion'],
+  nz: ['Basin Reserve, Wellington', 'Hagley Oval, Christchurch', 'Eden Park, Auckland'],
+  pak: ['Gaddafi Stadium, Lahore', 'Rawalpindi Cricket Stadium', 'National Stadium, Karachi'],
+  sl: ['Galle International Stadium', 'R. Premadasa Stadium, Colombo', 'Pallekele Stadium'],
+  wi: ['Kensington Oval, Barbados', 'Sabina Park, Jamaica', "Queen's Park Oval, Trinidad"],
+  ban: ['Sher-e-Bangla Stadium, Dhaka', 'Chattogram Stadium', 'Sylhet Stadium'],
+};
+
 export function createTournament(params: {
   type: TournamentType;
   userTeamId: string;
+  opponentTeamId?: string;
   difficulty: Difficulty;
   pitchCondition?: PitchCondition;
   rainChance?: RainChance;
   oversPerDay?: 30 | 60 | 90;
   testCount?: 3 | 5;
+  testBallMode?: TestBallMode;
 }): TournamentState {
   const {
     type,
     userTeamId,
+    opponentTeamId,
     difficulty,
     pitchCondition = 'hard',
     rainChance = 0,
     oversPerDay = 90,
     testCount = 5,
+    testBallMode = 'day',
   } = params;
   const id = `${type}-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
 
@@ -350,6 +377,48 @@ export function createTournament(params: {
     };
   }
 
+  if (type === 'wtc') {
+    const teams = ['ind', 'aus', 'eng', 'sa', 'nz', 'pak', 'sl', 'wi', 'ban'];
+    const homeUsage: Record<string, number> = {};
+    const pairs = generateRoundRobinPairs(teams);
+    const fixtures: TournamentFixture[] = pairs.map(([homeTeamId, awayTeamId], idx) => {
+      const venueList = TEST_NATION_HOME_VENUES[homeTeamId] ?? ['Test Ground'];
+      const usedIdx = homeUsage[homeTeamId] ?? 0;
+      homeUsage[homeTeamId] = usedIdx + 1;
+      const venue = venueList[usedIdx % venueList.length];
+      return {
+        id: `wtc-${idx + 1}`,
+        round: 'group',
+        label: `WTC League Test ${idx + 1}`,
+        venue,
+        homeTeamId,
+        awayTeamId,
+        testBallMode,
+        completed: false,
+        winnerTeamId: null,
+        summary: 'Scheduled',
+      };
+    });
+
+    return {
+      id,
+      type: 'wtc',
+      title: 'ICC World Test Championship 2027',
+      format: 'test',
+      pitchCondition,
+      rainChance,
+      oversPerInningsOrDay: oversPerDay,
+      testBallMode,
+      userTeamId,
+      difficulty,
+      stage: 'league',
+      standings: makeStandings(teams),
+      fixtures,
+      playerStats: {},
+      championTeamId: null,
+    };
+  }
+
   if (type === 'ipl') {
     const teams = ['mi', 'csk', 'rcb', 'kkr', 'dc', 'rr', 'srh', 'pbks', 'lsg', 'gt'];
     const pairs = generateIplLeagueSchedule(teams);
@@ -400,6 +469,7 @@ export function createTournament(params: {
       venue,
       homeTeamId: idx % 2 === 0 ? 'eng' : 'aus',
       awayTeamId: idx % 2 === 0 ? 'aus' : 'eng',
+      testBallMode,
       completed: false,
       winnerTeamId: null,
       summary: 'Scheduled',
@@ -414,10 +484,65 @@ export function createTournament(params: {
       rainChance,
       oversPerInningsOrDay: oversPerDay,
       testMatchCount: testCount,
+      testBallMode,
       userTeamId,
       difficulty,
       stage: 'series',
       standings: makeStandings(['eng', 'aus']),
+      fixtures,
+      playerStats: {},
+      championTeamId: null,
+    };
+  }
+
+  if (type === 'test_series') {
+    const testNations = ['ind', 'aus', 'eng', 'sa', 'nz', 'pak', 'sl', 'wi', 'ban'];
+    const resolvedOpponent =
+      opponentTeamId && opponentTeamId !== userTeamId
+        ? opponentTeamId
+        : testNations.find((tid) => tid !== userTeamId) ?? 'aus';
+    const count = testCount === 3 ? 3 : 5;
+    const homeTeamObj = getTeamById(userTeamId, { format: 'test' });
+    const awayTeamObj = getTeamById(resolvedOpponent, { format: 'test' });
+    const modeLabel = TEST_BALL_META[testBallMode].label;
+    const homeUsage: Record<string, number> = {};
+
+    const fixtures: TournamentFixture[] = Array.from({ length: count }, (_, idx) => {
+      const homeId = idx % 2 === 0 ? userTeamId : resolvedOpponent;
+      const awayId = idx % 2 === 0 ? resolvedOpponent : userTeamId;
+      const venuePool = TEST_NATION_HOME_VENUES[homeId] ?? ['Test Arena'];
+      const usedIdx = homeUsage[homeId] ?? 0;
+      homeUsage[homeId] = usedIdx + 1;
+      const venue = venuePool[usedIdx % venuePool.length];
+      return {
+        id: `test-series-${idx + 1}`,
+        round: 'test_match',
+        label: `Test ${idx + 1} · ${TEST_BALL_META[testBallMode].shortLabel}`,
+        venue,
+        homeTeamId: homeId,
+        awayTeamId: awayId,
+        testBallMode,
+        completed: false,
+        winnerTeamId: null,
+        summary: 'Scheduled',
+      };
+    });
+
+    return {
+      id,
+      type: 'test_series',
+      title: `${homeTeamObj.code} vs ${awayTeamObj.code} · ${modeLabel} Series`,
+      format: 'test',
+      pitchCondition,
+      rainChance,
+      oversPerInningsOrDay: oversPerDay,
+      testMatchCount: count,
+      testBallMode,
+      opponentTeamId: resolvedOpponent,
+      userTeamId,
+      difficulty,
+      stage: 'series',
+      standings: makeStandings([userTeamId, resolvedOpponent]),
       fixtures,
       playerStats: {},
       championTeamId: null,
@@ -442,6 +567,7 @@ export function createTournament(params: {
     venue,
     homeTeamId: idx % 2 === 0 ? 'aus' : 'ind',
     awayTeamId: idx % 2 === 0 ? 'ind' : 'aus',
+    testBallMode,
     completed: false,
     winnerTeamId: null,
     summary: 'Scheduled',
@@ -456,6 +582,7 @@ export function createTournament(params: {
     rainChance,
     oversPerInningsOrDay: oversPerDay,
     testMatchCount: testCount,
+    testBallMode,
     userTeamId,
     difficulty,
     stage: 'series',
@@ -582,7 +709,11 @@ export function applyMatchOutcomeToTournament(
   };
 
   // Stage progression logic
-  if (nextTournament.type === 'ashes' || nextTournament.type === 'bgt') {
+  if (
+    nextTournament.type === 'ashes' ||
+    nextTournament.type === 'bgt' ||
+    nextTournament.type === 'test_series'
+  ) {
     const allDone = updatedFixtures.every((f) => f.completed);
     if (allDone) {
       const sorted = sortStandings(updatedStandings);
@@ -669,6 +800,27 @@ export function applyMatchOutcomeToTournament(
         };
       }
 
+      if (nextTournament.type === 'wtc') {
+        const top2 = sortStandings(updatedStandings, true);
+        const wtcFinal: TournamentFixture = {
+          id: 'wtc-final',
+          round: 'final',
+          label: 'WTC 2027 Grand Final (#1 vs #2)',
+          venue: 'The Oval, London',
+          homeTeamId: top2[0].teamId,
+          awayTeamId: top2[1].teamId,
+          testBallMode: nextTournament.testBallMode,
+          completed: false,
+          winnerTeamId: null,
+          summary: 'Scheduled',
+        };
+        return {
+          ...nextTournament,
+          stage: 'knockouts',
+          fixtures: [...updatedFixtures, wtcFinal],
+        };
+      }
+
       if (nextTournament.type === 'ipl') {
         const top4 = sortStandings(updatedStandings);
         const playoffFixtures: TournamentFixture[] = [
@@ -736,6 +888,23 @@ export function applyMatchOutcomeToTournament(
           existingFinal.winnerTeamId && existingFinal.winnerTeamId !== 'tie'
             ? existingFinal.winnerTeamId
             : existingFinal.homeTeamId;
+        return {
+          ...nextTournament,
+          stage: 'complete',
+          championTeamId: champ,
+        };
+      }
+    }
+
+    if (nextTournament.type === 'wtc') {
+      const existingFinal = updatedFixtures.find((f) => f.round === 'final');
+      if (existingFinal?.completed) {
+        const champ =
+          existingFinal.winnerTeamId &&
+          existingFinal.winnerTeamId !== 'tie' &&
+          existingFinal.winnerTeamId !== 'draw'
+            ? existingFinal.winnerTeamId
+            : 'draw';
         return {
           ...nextTournament,
           stage: 'complete',
@@ -825,6 +994,7 @@ export function simulateTournamentFixture(
     format: tournament.format,
     pitchCondition: tournament.pitchCondition,
     rainChance: tournament.rainChance ?? 0,
+    testBallMode: fixture.testBallMode ?? tournament.testBallMode,
     difficulty: tournament.difficulty,
     homeTeamId: fixture.homeTeamId,
     awayTeamId: fixture.awayTeamId,

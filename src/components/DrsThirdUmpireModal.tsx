@@ -60,14 +60,14 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
       aria-modal="true"
       aria-label="Decision Review System and Third Umpire"
       data-testid="drs-modal"
-      className="pointer-events-auto fixed inset-0 z-40 bg-[#020612]/90 flex items-center justify-center p-3 sm:p-4 land:p-2"
+      className="pointer-events-auto fixed inset-0 z-40 bg-[#020612]/90 flex items-center justify-center px-3 pb-3 pt-[86px] sm:px-4 sm:pb-4 sm:pt-[98px] land:px-2 land:pb-1.5 land:pt-[58px]"
     >
       {prompt.phase === 'signal' ? (
         <div
           data-testid="drs-signal-card"
-          className="animate-modal-pop w-full max-w-xl land:max-w-2xl max-h-[94dvh] overflow-y-auto rounded-xl bg-[#0b1530] border-2 border-cyan-400/80 p-5 land:p-2.5 space-y-3.5 land:space-y-1.5 shadow-[0_0_40px_rgba(34,211,238,0.28)]"
+          className="animate-modal-pop w-full max-w-xl land:max-w-2xl max-h-[calc(100dvh-6rem)] sm:max-h-[calc(100dvh-7rem)] land:max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-xl bg-[#0b1530] border-2 border-cyan-400/80 p-5 land:p-2 space-y-3.5 land:space-y-1.5 shadow-[0_0_40px_rgba(34,211,238,0.28)]"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-3 land:pb-1.5">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-3 land:pb-1">
             <div className="flex items-center gap-2.5 min-w-0">
               <TeamBadge team={reqTeam} size="sm" />
               <div className="min-w-0">
@@ -233,19 +233,19 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
         /* THIRD UMPIRE TV REPLAY & VERDICT */
         <div
           data-testid="third-umpire-card"
-          className="animate-modal-pop w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-xl bg-[#0b1530] border-2 border-amber-400/80 p-4 sm:p-5 land:p-3 space-y-3.5 land:space-y-2 shadow-[0_0_48px_rgba(250,204,21,0.3)]"
+          className="animate-modal-pop w-full max-w-2xl max-h-[calc(100dvh-6rem)] sm:max-h-[calc(100dvh-7rem)] land:max-h-[calc(100dvh-4rem)] overflow-y-auto rounded-xl bg-[#0b1530] border-2 border-amber-400/80 p-4 sm:p-5 land:p-2 space-y-3.5 land:space-y-1.5 shadow-[0_0_48px_rgba(250,204,21,0.3)]"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5 land:pb-1.5">
+          <div className="flex items-center justify-between gap-2 border-b border-slate-700/60 pb-2.5 land:pb-1">
             <div className="flex items-center gap-2.5 min-w-0">
               {isUmpireReferral ? (
-                <Tv className="w-5 h-5 text-amber-400 shrink-0" aria-hidden="true" />
+                <Tv className="w-5 h-5 land:w-4 land:h-4 text-amber-400 shrink-0" aria-hidden="true" />
               ) : (
                 <TeamBadge team={reqTeam} size="sm" />
               )}
               <div className="min-w-0">
                 <div
                   data-testid="drs-third-umpire-subtitle"
-                  className={`text-[10px] font-mono-num uppercase tracking-widest font-bold ${
+                  className={`text-[10px] land:text-[9px] font-mono-num uppercase tracking-widest font-bold ${
                     !prompt.triggeredByUser && !isUmpireReferral
                       ? 'text-amber-300'
                       : 'text-cyan-300'
@@ -257,32 +257,32 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                     ? `Opponent DRS Review · ${reqTeam.code} Signals "T" (${prompt.reviewsRemaining}/${prompt.maxReviews} Reviews)`
                     : `Third Umpire Review · ${reqTeam.code} (${prompt.reviewsRemaining}/${prompt.maxReviews} Reviews)`}
                 </div>
-                <h2 className="font-display text-2xl sm:text-3xl land:text-xl font-bold tracking-wider text-amber-400 leading-none">
+                <h2 className="font-display text-2xl sm:text-3xl land:text-base font-bold tracking-wider text-amber-400 leading-none">
                   {prompt.appealType === 'LBW'
                     ? 'ULTRAEDGE & BALL-TRACKING'
                     : 'SIDE-ON STUMPING REPLAY'}
                 </h2>
                 {!isUmpireReferral && (
-                  <div className="text-[11px] font-mono-num text-slate-300 truncate mt-0.5">
+                  <div className="text-[11px] land:text-[10px] font-mono-num text-slate-300 truncate mt-0.5 land:mt-0">
                     Reviewed by {prompt.requestingPlayerName} ({prompt.requestingSide === 'batting' ? 'Batting' : 'Bowling'})
                   </div>
                 )}
               </div>
             </div>
-            <div className="px-2.5 py-1 rounded bg-[#070f24] border border-cyan-500/40 font-mono-num text-[11px] font-semibold text-slate-200 shrink-0">
+            <div className="px-2.5 py-1 land:px-2 land:py-0.5 rounded bg-[#070f24] border border-cyan-500/40 font-mono-num text-[11px] land:text-[10px] font-semibold text-slate-200 shrink-0">
               On-Field: {prompt.onFieldDecision === 'OUT' ? 'OUT' : 'NOT OUT'}
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 land:grid-cols-12 gap-3.5 land:gap-2.5 items-stretch">
+          <div className="grid grid-cols-1 sm:grid-cols-12 land:grid-cols-12 gap-3.5 land:gap-2 items-stretch">
             {/* Visual Replay Graphics */}
-            <div className="sm:col-span-7 land:col-span-7 rounded-lg bg-[#070f24] border border-cyan-500/35 p-3 land:p-2 flex flex-col justify-between gap-2.5 land:gap-1.5">
+            <div className="sm:col-span-7 land:col-span-7 rounded-lg bg-[#070f24] border border-cyan-500/35 p-3 land:p-1.5 flex flex-col justify-between gap-2.5 land:gap-1">
               {prompt.appealType === 'LBW' && prompt.tracking ? (
                 <>
                   {/* Ball-Tracking Pitch & Stumps SVG */}
                   <svg
                     viewBox="0 0 320 158"
-                    className="w-full h-36 land:h-28 rounded bg-[#040a18] border border-slate-800"
+                    className="w-full h-36 land:h-24 rounded bg-[#040a18] border border-slate-800"
                     role="img"
                     aria-label="LBW Ball-Tracking Trajectory Replay"
                   >
@@ -341,8 +341,8 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                   </svg>
 
                   {/* UltraEdge Waveform */}
-                  <div className="p-2 rounded bg-[#040a18] border border-slate-800 space-y-1">
-                    <div className="flex items-center justify-between text-[10px] font-mono-num">
+                  <div className="p-2 land:p-1.5 rounded bg-[#040a18] border border-slate-800 space-y-1 land:space-y-0.5">
+                    <div className="flex items-center justify-between text-[10px] land:text-[9px] font-mono-num">
                       <span className="text-cyan-300 uppercase font-bold inline-flex items-center gap-1">
                         <Radio className="w-3 h-3" aria-hidden="true" />
                         UltraEdge Snicko
@@ -357,7 +357,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                         {prompt.tracking.ultraEdge}
                       </span>
                     </div>
-                    <svg viewBox="0 0 280 28" className="w-full h-6" aria-hidden="true">
+                    <svg viewBox="0 0 280 28" className="w-full h-6 land:h-4" aria-hidden="true">
                       <line x1="0" y1="14" x2="280" y2="14" stroke="#1e293b" strokeWidth="1" />
                       {prompt.tracking.ultraEdge === 'Spike Near Bat' ? (
                         <polyline
@@ -382,7 +382,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                   {/* Side-on Stumping Crease Replay SVG */}
                   <svg
                     viewBox="0 0 320 158"
-                    className="w-full h-36 land:h-28 rounded bg-[#040a18] border border-slate-800"
+                    className="w-full h-36 land:h-24 rounded bg-[#040a18] border border-slate-800"
                     role="img"
                     aria-label="Third Umpire Side-On Stumping Crease Replay"
                   >
@@ -451,7 +451,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                     </text>
                   </svg>
 
-                  <div className="p-2 rounded bg-[#040a18] border border-slate-800 flex items-center justify-between text-[11px] font-mono-num">
+                  <div className="p-2 land:p-1.5 rounded bg-[#040a18] border border-slate-800 flex items-center justify-between text-[11px] land:text-[10px] font-mono-num">
                     <span className="text-cyan-300 font-bold">Crease Margin</span>
                     <span
                       className={
@@ -472,10 +472,10 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
             </div>
 
             {/* Right Panel: Telemetry & Big Screen */}
-            <div className="sm:col-span-5 land:col-span-5 flex flex-col justify-between gap-2.5 land:gap-1.5">
+            <div className="sm:col-span-5 land:col-span-5 flex flex-col justify-between gap-2.5 land:gap-1">
               {prompt.appealType === 'LBW' && prompt.tracking ? (
-                <div className="space-y-1.5 text-xs font-mono-num">
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-700/70 bg-[#070f24]">
+                <div className="space-y-1.5 land:space-y-1 text-xs land:text-[11px] font-mono-num">
+                  <div className="flex items-center justify-between px-2.5 py-1.5 land:px-2 land:py-1 rounded border border-slate-700/70 bg-[#070f24]">
                     <span className="text-slate-300">ULTRAEDGE</span>
                     <span
                       className={
@@ -488,7 +488,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                     </span>
                   </div>
                   <div
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded border ${verdictPillClass(
+                    className={`flex items-center justify-between px-2.5 py-1.5 land:px-2 land:py-1 rounded border ${verdictPillClass(
                       prompt.tracking.pitching,
                       ['In Line', 'Outside Off'],
                       []
@@ -498,7 +498,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                     <span className="font-bold">{prompt.tracking.pitching.toUpperCase()}</span>
                   </div>
                   <div
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded border ${verdictPillClass(
+                    className={`flex items-center justify-between px-2.5 py-1.5 land:px-2 land:py-1 rounded border ${verdictPillClass(
                       prompt.tracking.impact,
                       ['In Line']
                     )}`}
@@ -507,7 +507,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                     <span className="font-bold">{prompt.tracking.impact.toUpperCase()}</span>
                   </div>
                   <div
-                    className={`flex items-center justify-between px-2.5 py-1.5 rounded border ${verdictPillClass(
+                    className={`flex items-center justify-between px-2.5 py-1.5 land:px-2 land:py-1 rounded border ${verdictPillClass(
                       prompt.tracking.wickets,
                       ['Hitting']
                     )}`}
@@ -517,17 +517,17 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                   </div>
                 </div>
               ) : prompt.stumpingCheck ? (
-                <div className="space-y-1.5 text-xs font-mono-num">
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded border border-slate-700/70 bg-[#070f24]">
+                <div className="space-y-1.5 land:space-y-1 text-xs land:text-[11px] font-mono-num">
+                  <div className="flex items-center justify-between px-2.5 py-1.5 land:px-2 land:py-1 rounded border border-slate-700/70 bg-[#070f24]">
                     <span className="text-slate-300">ULTRAEDGE</span>
                     <span className="text-cyan-200 font-bold">NO BAT</span>
                   </div>
-                  <div className="flex items-center justify-between px-2.5 py-1.5 rounded border border-rose-500/40 bg-rose-500/15 text-rose-200">
+                  <div className="flex items-center justify-between px-2.5 py-1.5 land:px-2 land:py-1 rounded border border-rose-500/40 bg-rose-500/15 text-rose-200">
                     <span>BAILS</span>
                     <span className="font-bold">DISLODGED</span>
                   </div>
                   <div
-                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border ${
+                    className={`flex items-center justify-between gap-2 px-2.5 py-1.5 land:px-2 land:py-1 rounded border ${
                       prompt.stumpingCheck.backFootPosition === 'Behind Crease (Grounded)'
                         ? 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200'
                         : 'bg-rose-600/25 border-rose-400/70 text-rose-200'
@@ -548,7 +548,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
               {/* Big Screen Result Card */}
               <div
                 data-testid="third-umpire-verdict-box"
-                className={`p-3 land:p-2 rounded-lg border text-center space-y-1 ${
+                className={`p-3 land:p-1.5 rounded-lg border text-center space-y-1 land:space-y-0.5 ${
                   isChecking
                     ? 'bg-[#070f24] border-cyan-500/40'
                     : prompt.thirdUmpireOutcome === 'UMPIRES_CALL'
@@ -560,16 +560,16 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
               >
                 {isChecking ? (
                   <>
-                    <div className="text-[10px] font-mono-num uppercase tracking-widest text-cyan-300 animate-pulse">
+                    <div className="text-[10px] land:text-[9px] font-mono-num uppercase tracking-widest text-cyan-300 animate-pulse">
                       Third Umpire Checking...
                     </div>
-                    <div className="font-display text-2xl land:text-xl font-bold tracking-wider text-white">
+                    <div className="font-display text-2xl land:text-lg font-bold tracking-wider text-white">
                       REVIEW IN PROGRESS
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="flex items-center justify-center gap-1.5 text-[10px] font-mono-num uppercase tracking-widest font-bold text-slate-200">
+                    <div className="flex items-center justify-center gap-1.5 text-[10px] land:text-[9px] font-mono-num uppercase tracking-widest font-bold text-slate-200">
                       {prompt.thirdUmpireOutcome === 'UMPIRES_CALL' ? (
                         <ShieldAlert className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
                       ) : finalIsOut ? (
@@ -590,7 +590,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                     >
                       {finalIsOut ? 'OUT' : 'NOT OUT'}
                     </div>
-                    <div className="text-[11px] font-mono-num text-slate-200">
+                    <div className="text-[11px] land:text-[10px] font-mono-num text-slate-200">
                       {isUmpireReferral
                         ? 'Umpire Referral — No DRS Review Used'
                         : prompt.reviewRetained
@@ -606,7 +606,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                   type="button"
                   data-testid="drs-reveal-btn"
                   onClick={onRevealVerdict}
-                  className="w-full py-2.5 land:py-1.5 px-4 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-lg land:text-base font-bold tracking-wider uppercase cursor-pointer"
+                  className="w-full py-2.5 land:py-1.5 px-4 rounded-lg bg-cyan-400 hover:bg-cyan-300 text-slate-950 font-display text-lg land:text-sm font-bold tracking-wider uppercase cursor-pointer"
                 >
                   SHOW BIG SCREEN VERDICT ▶
                 </button>
@@ -615,7 +615,7 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                   type="button"
                   data-testid="drs-apply-btn"
                   onClick={onApplyVerdict}
-                  className={`w-full py-2.5 land:py-1.5 px-4 rounded-lg font-display text-lg land:text-base font-bold tracking-wider uppercase cursor-pointer ${
+                  className={`w-full py-2.5 land:py-1.5 px-4 rounded-lg font-display text-lg land:text-sm font-bold tracking-wider uppercase cursor-pointer ${
                     finalIsOut
                       ? 'bg-rose-500 hover:bg-rose-400 text-white'
                       : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950'

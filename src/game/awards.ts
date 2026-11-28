@@ -1,3 +1,4 @@
+import { getTeamById } from './teams';
 import {
   MatchState,
   PlayerMatchStatLine,
@@ -6,6 +7,8 @@ import {
   PostMatchAwardsSummary,
   TournamentPlayerStat,
   TournamentState,
+  WtcSquadMemberStat,
+  WtcVictorySummary,
 } from './types';
 
 function formatOversCount(balls: number): string {
@@ -272,3 +275,298 @@ export function computePlayerOfTheTournament(
     points: scored[0].points,
   };
 }
+
+export function isWtcFinalVictoryContext(
+  match: MatchState | null | undefined,
+  tournament?: TournamentState | null
+): boolean {
+  if (!match || !match.matchComplete || match.format !== 'test') return false;
+  if (match.activeTournamentMatchId === 'wtc-final') return true;
+  if (tournament?.type === 'wtc' && tournament.stage === 'complete') {
+    const wtcFinal = tournament.fixtures.find(
+      (f) => f.id === 'wtc-final' || f.round === 'final'
+    );
+    if (!wtcFinal) return false;
+    return (
+      match.activeTournamentMatchId === wtcFinal.id ||
+      ((match.homeTeamId === wtcFinal.homeTeamId && match.awayTeamId === wtcFinal.awayTeamId) ||
+        (match.homeTeamId === wtcFinal.awayTeamId && match.awayTeamId === wtcFinal.homeTeamId))
+    );
+  }
+  return false;
+}
+
+function mergeMatchIntoStatRecordLocal(
+  existing: Record<string, TournamentPlayerStat>,
+  match: MatchState
+): Record<string, TournamentPlayerStat> {
+  const next: Record<string, TournamentPlayerStat> = { ...existing };
+  const participated = new Set<string>();
+
+  const ensureEntry = (teamId: string, playerName: string): TournamentPlayerStat => {
+    const key = `${teamId}:${playerName}`;
+    if (!next[key]) {
+      next[key] = {
+        playerName,
+        teamId,
+        matches: 0,
+        inningsBatted: 0,
+        notOuts: 0,
+        runs: 0,
+        ballsFaced: 0,
+        fours: 0,
+        sixes: 0,
+        highScore: 0,
+        highScoreNotOut: false,
+        wickets: 0,
+        ballsBowled: 0,
+        runsConceded: 0,
+      };
+    } else {
+      next[key] = { ...next[key] };
+    }
+    return next[key];
+  };
+
+  const allInn = [match.innings1, match.innings2, match.innings3, match.innings4];
+  for (const inn of allInn) {
+    if (!inn) continue;
+    for (const batter of inn.batters) {
+      if (batter.balls === 0 && !batter.out) continue;
+      const key = `${inn.battingTeamId}:${batter.name}`;
+      participated.add(key);
+      const stat = ensureEntry(inn.battingTeamId, batter.name);
+      stat.inningsBatted += 1;
+      if (!batter.out) stat.notOuts += 1;
+      stat.runs += batter.runs;
+      stat.ballsFaced += batter.balls;
+      stat.fours += batter.fours;
+      stat.sixes += batter.sixes;
+      if (
+        batter.runs > stat.highScore ||
+        (batter.runs === stat.highScore && !batter.out && !stat.highScoreNotOut)
+      ) {
+        stat.highScore = batter.runs;
+        stat.highScoreNotOut = !batter.out;
+      }
+    }
+
+    for (const [bowlerName, spell] of Object.entries(inn.bowlerSpells ?? {})) {
+      if (spell.balls <= 0) continue;
+      const key = `${inn.bowlingTeamId}:${bowlerName}`;
+      participated.add(key);
+      const stat = ensureEntry(inn.bowlingTeamId, bowlerName);
+      stat.wickets += spell.wickets ?? 0;
+      stat.ballsBowled += spell.balls ?? 0;
+      stat.runsConceded += Number.isFinite(spell.runs) ? spell.runs : 0;
+    }
+  }
+
+  for (const key of participated) {
+    if (next[key]) {
+      next[key].matches += 1;
+    }
+  }
+  return next;
+}
+
+export function computeWtcSquadVictorySummary(params: {
+  tournament?: TournamentState | null;
+  match?: MatchState | null;
+}): WtcVictorySummary | null {
+  const { tournament, match } = params;
+  if (!tournament && !match) return null;
+  if (tournament && tournament.type !== 'wtc') return null;
+
+  const finalFixture = tournament?.fixtures.find(
+    (f) => f.id === 'wtc-final' || f.round === 'final'
+  );
+
+  let championTeamId = tournament?.championTeamId ?? null;
+  if (!championTeamId && match?.matchComplete) {
+    if (match.winnerTeamId && match.winnerTeamId !== 'tie' && match.winnerTeamId !== 'draw') {
+      championTeamId = match.winnerTeamId;
+    } else if (match.winnerTeamId === 'draw' || match.winnerTeamId === 'tie') {
+      championTeamId = 'draw';
+    }
+  }
+  if (!championTeamId && finalFixture?.completed && finalFixture.winnerTeamId) {
+    championTeamId =
+      finalFixture.winnerTeamId !== 'tie' && finalFixture.winnerTeamId !== 'draw'
+        ? finalFixture.winnerTeamId
+        : 'draw';
+  }
+  if (!championTeamId) return null;
+
+  const isDraw = championTeamId === 'draw';
+  const focusTeamId = isDraw
+    ? tournament?.userTeamId ??
+      finalFixture?.homeTeamId ??
+      match?.homeTeamId ??
+      'ind'
+    : championTeamId;
+
+  let runnerUpTeamId: string | null = null;
+  if (finalFixture) {
+    runnerUpTeamId =
+      finalFixture.homeTeamId === focusTeamId
+        ? finalFixture.awayTeamId
+        : finalFixture.homeTeamId;
+  } else if (match) {
+    runnerUpTeamId =
+      match.homeTeamId === focusTeamId ? match.awayTeamId : match.homeTeamId;
+  }
+
+  const baseStats = tournament?.playerStats ?? {};
+  const finalAlreadyApplied = Boolean(finalFixture?.completed && tournament?.stage === 'complete');
+  const effectivePlayerStats =
+    match && match.matchComplete && !finalAlreadyApplied
+      ? mergeMatchIntoStatRecordLocal(baseStats, match)
+      : baseStats;
+
+  const teamCtx = { format: 'test' as const, totalOvers: match?.oversPerDay ?? 90 };
+  const focusTeam = getTeamById(focusTeamId, teamCtx);
+  const bowlerSet = new Set(focusTeam.bowlers);
+  const orderedRoster = Array.from(
+    new Set([
+      ...focusTeam.batters,
+      ...focusTeam.bowlers,
+      ...Object.values(effectivePlayerStats)
+        .filter((s) => s.teamId === focusTeamId)
+        .map((s) => s.playerName),
+    ])
+  );
+
+  const squadMembers: WtcSquadMemberStat[] = orderedRoster.map((playerName, idx) => {
+    const stat = effectivePlayerStats[`${focusTeamId}:${playerName}`];
+    const isListedBowler = bowlerSet.has(playerName);
+    const hasBowled = (stat?.ballsBowled ?? 0) > 0;
+    const runs = stat?.runs ?? 0;
+    const ballsFaced = stat?.ballsFaced ?? 0;
+    const ballsBowled = stat?.ballsBowled ?? 0;
+    const wickets = stat?.wickets ?? 0;
+    const runsConceded = Number.isFinite(stat?.runsConceded) ? (stat?.runsConceded ?? 0) : 0;
+    const dismissals = stat ? Math.max(0, stat.inningsBatted - stat.notOuts) : 0;
+    const batAvgNum = dismissals > 0 ? runs / dismissals : runs;
+
+    let role: 'BAT' | 'BOWL' | 'AR' = isListedBowler ? 'BOWL' : 'BAT';
+    if (isListedBowler) {
+      if (idx < 8 || (runs >= 250 && wickets >= 8 && batAvgNum >= 26)) {
+        role = 'AR';
+      }
+    } else if (idx >= 4 && hasBowled && runs >= 150 && wickets >= 8) {
+      role = 'AR';
+    }
+
+    return {
+      playerName,
+      role,
+      matches: stat?.matches ?? 0,
+      inningsBatted: stat?.inningsBatted ?? 0,
+      runs,
+      ballsFaced,
+      battingAverage: stat ? formatTournamentAvg(stat) : '—',
+      strikeRate: ballsFaced > 0 ? ((runs / ballsFaced) * 100).toFixed(1) : '0.0',
+      highScore: stat?.highScore ?? 0,
+      highScoreNotOut: stat?.highScoreNotOut ?? false,
+      wickets,
+      ballsBowled,
+      oversBowled: formatOversCount(ballsBowled),
+      runsConceded,
+      economy: ballsBowled > 0 ? ((runsConceded / ballsBowled) * 6).toFixed(2) : '—',
+    };
+  });
+
+  squadMembers.sort((a, b) => {
+    const impactA = a.runs + a.wickets * 24;
+    const impactB = b.runs + b.wickets * 24;
+    if (impactB !== impactA) return impactB - impactA;
+    if (b.runs !== a.runs) return b.runs - a.runs;
+    return b.wickets - a.wickets;
+  });
+
+  const squadStatEntries = Object.values(effectivePlayerStats).filter(
+    (s) => s.teamId === focusTeamId
+  );
+  const totalRuns = squadStatEntries.reduce((sum, s) => sum + s.runs, 0);
+  const totalWickets = squadStatEntries.reduce((sum, s) => sum + s.wickets, 0);
+  const totalFours = squadStatEntries.reduce((sum, s) => sum + s.fours, 0);
+  const totalSixes = squadStatEntries.reduce((sum, s) => sum + s.sixes, 0);
+
+  const standingRow = tournament?.standings.find((r) => r.teamId === focusTeamId) ?? null;
+  const leagueRecord = standingRow
+    ? {
+        played: standingRow.played,
+        won: standingRow.won,
+        lost: standingRow.lost,
+        drawn: standingRow.drawn,
+        points: standingRow.points,
+        pct:
+          standingRow.played > 0
+            ? Number(((standingRow.points / (standingRow.played * 12)) * 100).toFixed(1))
+            : 0,
+      }
+    : null;
+
+  const topRunScorer =
+    [...squadMembers]
+      .filter((m) => m.inningsBatted > 0 || m.runs > 0)
+      .sort((a, b) => (b.runs !== a.runs ? b.runs - a.runs : b.highScore - a.highScore))[0] ??
+    null;
+
+  const topWicketTaker =
+    [...squadMembers]
+      .filter((m) => m.ballsBowled > 0 || m.wickets > 0)
+      .sort((a, b) =>
+        b.wickets !== a.wickets ? b.wickets - a.wickets : a.runsConceded - b.runsConceded
+      )[0] ?? null;
+
+  const syntheticTournament: TournamentState | null = tournament
+    ? {
+        ...tournament,
+        championTeamId,
+        playerStats: effectivePlayerStats,
+      }
+    : null;
+  const playerOfTheTournament = syntheticTournament
+    ? computePlayerOfTheTournament(syntheticTournament)
+    : null;
+  const playerOfTheFinal = match
+    ? computePlayerOfTheMatch(match)
+    : finalFixture?.potm ?? null;
+
+  const completedFixturesForTeam = tournament
+    ? tournament.fixtures.filter(
+        (f) => f.completed && (f.homeTeamId === focusTeamId || f.awayTeamId === focusTeamId)
+      ).length
+    : match
+    ? 1
+    : 0;
+
+  return {
+    championTeamId,
+    runnerUpTeamId,
+    isDraw,
+    finalVenue: finalFixture?.venue ?? 'The Oval, London',
+    finalSummary: match?.resultSummary || finalFixture?.summary || 'ICC World Test Champions',
+    oversPerDay: match?.oversPerDay ?? tournament?.oversPerInningsOrDay ?? 90,
+    leagueRecord,
+    squadTotals: {
+      totalRuns,
+      totalWickets,
+      totalFours,
+      totalSixes,
+      matchesPlayed: Math.max(
+        completedFixturesForTeam,
+        ...squadMembers.map((m) => m.matches),
+        0
+      ),
+    },
+    playerOfTheTournament,
+    playerOfTheFinal,
+    topRunScorer,
+    topWicketTaker,
+    squadMembers,
+  };
+}
+

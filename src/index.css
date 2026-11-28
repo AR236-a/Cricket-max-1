@@ -158,3 +158,75 @@
   animation: tossActionReveal 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.14s both;
 }
 
+@keyframes wtcMaceRise {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(0.84) rotate(-6deg);
+  }
+  60% {
+    opacity: 1;
+    transform: translateY(-4px) scale(1.04) rotate(2deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0px) scale(1) rotate(0deg);
+  }
+}
+
+.animate-wtc-mace-rise {
+  animation: wtcMaceRise 0.85s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes wtcSpotlightPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.04);
+  }
+}
+
+.animate-wtc-spotlight {
+  transform-origin: center;
+  animation: wtcSpotlightPulse 3.2s ease-in-out infinite;
+}
+
+@keyframes wtcConfettiFloat {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) rotate(0deg);
+  }
+  20% {
+    opacity: 0.95;
+  }
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26px) rotate(24deg);
+  }
+}
+
+.animate-wtc-confetti {
+  animation: wtcConfettiFloat 3.4s ease-in-out infinite;
+}
+
+@keyframes wtcMaceFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-wtc-mace-float {
+  animation: wtcMaceFloat 2.8s ease-in-out infinite;
+}
+
+

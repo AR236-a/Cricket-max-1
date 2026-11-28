@@ -1,8 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import {
   clampSpinDegree,
+  computeTestBallModifiers,
   DEFAULT_SPIN_DEGREE,
   getDeliveryAnimDurationSec,
+  getTestSessionVisuals,
 } from '../game/cricketEngine';
 import { getWeatherBallPhysics, getWeatherPitchPalette } from '../game/dls';
 import {
@@ -14,6 +16,7 @@ import {
   MatchFormat,
   PitchCondition,
   Team,
+  TestBallMode,
   WeatherCondition,
 } from '../game/types';
 
@@ -30,6 +33,9 @@ interface StadiumCanvasProps {
   isPlaying: boolean;
   isPaused: boolean;
   format?: MatchFormat;
+  testBallMode?: TestBallMode;
+  ballsToday?: number;
+  oversPerDay?: number;
   pitchCondition?: PitchCondition;
   weatherCondition?: WeatherCondition;
   isRainDelay?: boolean;
@@ -142,6 +148,9 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
   isPlaying,
   isPaused,
   format = 'limited',
+  testBallMode = 'day',
+  ballsToday = 0,
+  oversPerDay = 90,
   pitchCondition = 'hard',
   weatherCondition = 'clear',
   isRainDelay = false,
@@ -152,11 +161,21 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
   animTrigger,
   onAnimationComplete,
 }) => {
+  const sessionVisuals = getTestSessionVisuals({
+    format,
+    testBallMode,
+    ballsToday,
+    oversPerDay,
+  });
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const propsRef = useRef({
     isPlaying,
     isPaused,
     format,
+    testBallMode,
+    ballsToday,
+    oversPerDay,
     pitchCondition,
     weatherCondition,
     isRainDelay,
@@ -170,6 +189,9 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
     isPlaying,
     isPaused,
     format,
+    testBallMode,
+    ballsToday,
+    oversPerDay,
     pitchCondition,
     weatherCondition,
     isRainDelay,
@@ -204,7 +226,15 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
   useEffect(() => {
     bgDirtyRef.current = true;
     scheduleFrameRef.current?.();
-  }, [isPlaying, pitchCondition, weatherCondition, isRainDelay]);
+  }, [
+    isPlaying,
+    format,
+    testBallMode,
+    sessionVisuals.skyTheme,
+    pitchCondition,
+    weatherCondition,
+    isRainDelay,
+  ]);
 
   useEffect(() => {
     scheduleFrameRef.current?.();
@@ -279,10 +309,17 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       bgCanvas.height = Math.max(1, Math.floor(height * dpr));
       bgCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      // Night Sky + Emerald Horizon (adjusted for weather atmosphere)
+      // Sky + Stadium Horizon (Day / Twilight / Night + weather atmosphere)
       const weatherMode = propsRef.current.weatherCondition;
       const rainDelay = propsRef.current.isRainDelay;
       const isGloomy = weatherMode === 'overcast' || weatherMode === 'drizzle' || rainDelay;
+      const visuals = getTestSessionVisuals({
+        format: propsRef.current.format,
+        testBallMode: propsRef.current.testBallMode,
+        ballsToday: propsRef.current.ballsToday,
+        oversPerDay: propsRef.current.oversPerDay,
+      });
+
       const bgGrad = bgCtx.createRadialGradient(
         width * 0.5,
         height * 0.25,
@@ -291,10 +328,22 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
         height * 0.55,
         Math.max(width, height) * 0.78
       );
-      bgGrad.addColorStop(0, isGloomy ? '#0f172a' : '#0a1c3d');
-      bgGrad.addColorStop(0.5, isGloomy ? '#0a1324' : '#061529');
-      bgGrad.addColorStop(0.85, isGloomy ? '#0a1f1b' : '#07241a');
-      bgGrad.addColorStop(1, isGloomy ? '#0a2b18' : '#093418');
+      if (playing && visuals.skyTheme === 'day') {
+        bgGrad.addColorStop(0, isGloomy ? '#1e3a5f' : '#0369a1');
+        bgGrad.addColorStop(0.52, isGloomy ? '#162d47' : '#0c4a6e');
+        bgGrad.addColorStop(0.86, isGloomy ? '#0f3626' : '#0e5232');
+        bgGrad.addColorStop(1, isGloomy ? '#0a2b18' : '#0b4420');
+      } else if (playing && visuals.skyTheme === 'twilight') {
+        bgGrad.addColorStop(0, isGloomy ? '#272447' : '#3b1d5e');
+        bgGrad.addColorStop(0.45, isGloomy ? '#3b2434' : '#7c2d12');
+        bgGrad.addColorStop(0.84, '#0d2b1d');
+        bgGrad.addColorStop(1, '#093418');
+      } else {
+        bgGrad.addColorStop(0, isGloomy ? '#0f172a' : '#0a1c3d');
+        bgGrad.addColorStop(0.5, isGloomy ? '#0a1324' : '#061529');
+        bgGrad.addColorStop(0.85, isGloomy ? '#0a1f1b' : '#07241a');
+        bgGrad.addColorStop(1, isGloomy ? '#0a2b18' : '#093418');
+      }
       bgCtx.fillStyle = bgGrad;
       bgCtx.fillRect(0, 0, width, height);
 
@@ -302,7 +351,7 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
 
       const { cx, cy, rx, ry, pitchW, pitchH } = computeFieldGeometry(width, height);
 
-      // Floodlights
+      // Floodlights (lit for Night & Twilight sessions; towers silhouette unlit in Day Tests)
       const towers = [
         { x: cx - rx * 0.9, y: cy - ry * 0.85 },
         { x: cx + rx * 0.9, y: cy - ry * 0.85 },
@@ -310,26 +359,33 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
         { x: cx + rx * 1.02, y: cy + ry * 0.15 },
       ];
       towers.forEach((tw) => {
-        bgCtx.strokeStyle = 'rgba(203, 213, 225, 0.65)';
+        bgCtx.strokeStyle = visuals.floodlightsOn
+          ? 'rgba(203, 213, 225, 0.65)'
+          : 'rgba(148, 163, 184, 0.35)';
         bgCtx.lineWidth = 3;
         bgCtx.beginPath();
         bgCtx.moveTo(tw.x, tw.y + 42);
         bgCtx.lineTo(tw.x, tw.y);
         bgCtx.stroke();
 
-        const glow = bgCtx.createRadialGradient(tw.x, tw.y, 2, tw.x, tw.y, 44);
-        glow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
-        glow.addColorStop(0.3, 'rgba(253, 224, 71, 0.28)');
-        glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
-        bgCtx.fillStyle = glow;
-        bgCtx.beginPath();
-        bgCtx.arc(tw.x, tw.y, 44, 0, Math.PI * 2);
-        bgCtx.fill();
+        if (visuals.floodlightsOn) {
+          const glow = bgCtx.createRadialGradient(tw.x, tw.y, 2, tw.x, tw.y, 44);
+          glow.addColorStop(0, 'rgba(254, 249, 195, 0.95)');
+          glow.addColorStop(0.3, 'rgba(253, 224, 71, 0.28)');
+          glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+          bgCtx.fillStyle = glow;
+          bgCtx.beginPath();
+          bgCtx.arc(tw.x, tw.y, 44, 0, Math.PI * 2);
+          bgCtx.fill();
 
-        bgCtx.fillStyle = '#fef9c3';
-        bgCtx.beginPath();
-        bgCtx.arc(tw.x, tw.y, 5, 0, Math.PI * 2);
-        bgCtx.fill();
+          bgCtx.fillStyle = '#fef9c3';
+          bgCtx.beginPath();
+          bgCtx.arc(tw.x, tw.y, 5, 0, Math.PI * 2);
+          bgCtx.fill();
+        } else {
+          bgCtx.fillStyle = 'rgba(226, 232, 240, 0.45)';
+          bgCtx.fillRect(tw.x - 5, tw.y - 2, 10, 4);
+        }
       });
 
       const pitchMode = propsRef.current.pitchCondition;
@@ -593,13 +649,22 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       // Draw cached static stadium / sky
       ctx.drawImage(bgCanvas, 0, 0, width, height);
 
-      // Twinkling stars (dimmed under overcast / drizzle clouds)
-      const starDim = weatherMode === 'drizzle' ? 0.2 : weatherMode === 'overcast' ? 0.35 : 1;
-      for (let i = 0; i < stars.length; i++) {
-        const s = stars[i];
-        const alpha = (0.35 + 0.55 * Math.abs(Math.sin(totalTime * s.speed + s.phase))) * starDim;
-        ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
-        ctx.fillRect(s.x * width, s.y * height * 0.72, s.r * 1.4, s.r * 1.4);
+      const frameVisuals = getTestSessionVisuals({
+        format: matchFormat,
+        testBallMode: propsRef.current.testBallMode,
+        ballsToday: propsRef.current.ballsToday,
+        oversPerDay: propsRef.current.oversPerDay,
+      });
+
+      // Twinkling stars (night sky & menu; omitted in bright daylight)
+      if (!playing || frameVisuals.showStars) {
+        const starDim = weatherMode === 'drizzle' ? 0.2 : weatherMode === 'overcast' ? 0.35 : 1;
+        for (let i = 0; i < stars.length; i++) {
+          const s = stars[i];
+          const alpha = (0.35 + 0.55 * Math.abs(Math.sin(totalTime * s.speed + s.phase))) * starDim;
+          ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+          ctx.fillRect(s.x * width, s.y * height * 0.72, s.r * 1.4, s.r * 1.4);
+        }
       }
 
       if (!playing) {
@@ -804,7 +869,14 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
           const spinDegVal = clampSpinDegree(anim.trigger.spinDegree ?? DEFAULT_SPIN_DEGREE);
           const spinTurnScale = 0.42 + (spinDegVal / 12) * 1.18;
           const greenSeamBoost = pitchMode === 'green' ? 1.48 : 1.0;
-          const weatherSwingScale = weatherPhysics.swingMultiplier;
+          const ballModeMods = computeTestBallModifiers({
+            format: matchFormat,
+            testBallMode: propsRef.current.testBallMode,
+            deliveryType,
+            ballsToday: propsRef.current.ballsToday,
+            oversPerDay: propsRef.current.oversPerDay,
+          });
+          const weatherSwingScale = weatherPhysics.swingMultiplier * ballModeMods.swingVisualScale;
           let lateralCurve = 0;
 
           if (deliveryType === 'swing') {
@@ -1050,18 +1122,35 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       ctx.fillRect(-1.5, -17, 2, 14);
       ctx.restore();
 
-      // Ball
+      // Ball (Red in Day Test, glowing Pink in Night/D-N Test, White in Limited Overs)
       if (ballVisible) {
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.beginPath();
         ctx.ellipse(ballShadowX, ballShadowY, ballRadius * 0.8, ballRadius * 0.4, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = isTestKit ? '#dc2626' : '#f8fafc';
+        if (frameVisuals.ballGlowHex) {
+          const glow = ctx.createRadialGradient(
+            ballX,
+            ballY,
+            ballRadius * 0.5,
+            ballX,
+            ballY,
+            ballRadius * 2.5
+          );
+          glow.addColorStop(0, frameVisuals.ballGlowHex);
+          glow.addColorStop(1, 'rgba(236, 72, 153, 0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(ballX, ballY, ballRadius * 2.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = frameVisuals.ballFillHex;
         ctx.beginPath();
         ctx.arc(ballX, ballY, ballRadius, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = isTestKit ? '#fef2f2' : '#dc2626';
+        ctx.strokeStyle = frameVisuals.ballSeamHex;
         ctx.lineWidth = 1.1;
         ctx.stroke();
       }
