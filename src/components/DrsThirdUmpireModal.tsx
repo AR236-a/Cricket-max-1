@@ -154,7 +154,9 @@ export const DrsThirdUmpireModal: React.FC<DrsThirdUmpireModalProps> = ({
                       : 'bg-rose-500/20 border-rose-400/70 text-rose-200'
                   }`}
                 >
-                  {prompt.probabilityEstimate.confidenceLabel}
+                  {prompt.probabilityEstimate.overturnPct > 50
+                    ? 'SURE OVERTURN (>50%)'
+                    : prompt.probabilityEstimate.confidenceLabel}
                 </span>
               </div>
 

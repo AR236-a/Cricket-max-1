@@ -771,7 +771,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                             title={lbwProb.hint}
                             className={`px-1.5 py-0.5 rounded border font-mono-num text-[10px] font-bold tabular-nums whitespace-nowrap ${probToneClass}`}
                           >
-                            LBW {lbwProb.overturnPct}% Out · {lbwProb.retainReviewPct}% Keep
+                            {lbwProb.overturnPct > 50
+                              ? `LBW ${lbwProb.overturnPct}% · SURE OVERTURN`
+                              : `LBW ${lbwProb.overturnPct}% Out · ${lbwProb.retainReviewPct}% Keep`}
                           </span>
                         )}
                       </div>
@@ -1749,7 +1751,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                         title={lbwProb.hint}
                         className={`px-1.5 py-0.5 rounded border font-mono-num text-[10px] font-bold tabular-nums whitespace-nowrap ${probToneClass}`}
                       >
-                        LBW {lbwProb.overturnPct}% Out · {lbwProb.retainReviewPct}% Keep
+                        {lbwProb.overturnPct > 50
+                          ? `LBW ${lbwProb.overturnPct}% · SURE OVERTURN`
+                          : `LBW ${lbwProb.overturnPct}% Out · ${lbwProb.retainReviewPct}% Keep`}
                       </span>
                     )}
                   </div>

@@ -272,6 +272,7 @@ export interface DrsProbabilityEstimate {
   umpiresCallPct: number;
   retainReviewPct: number;
   loseReviewPct: number;
+  guaranteedOverturn?: boolean;
   confidenceTier: 'high' | 'medium' | 'low';
   confidenceLabel: 'STRONG REVIEW' | 'CLOSE CALL' | 'RISKY — LIKELY WASTED';
   hint: string;

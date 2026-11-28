@@ -277,6 +277,7 @@ export function computeDrsProbabilityEstimate(params: {
   const umpiresCallPct = clampInt(rawUc, 8, Math.min(28, maxUcAllowed));
   const retainReviewPct = Math.min(88, overturnPct + umpiresCallPct);
   const loseReviewPct = Math.max(12, 100 - retainReviewPct);
+  const guaranteedOverturn = overturnPct > 50;
 
   const confidenceTier: DrsProbabilityEstimate['confidenceTier'] =
     overturnPct >= 46 || retainReviewPct >= 68
@@ -294,7 +295,13 @@ export function computeDrsProbabilityEstimate(params: {
 
   let hint: string;
   if (onFieldDecision === 'OUT') {
-    if (confidenceTier === 'high') {
+    if (guaranteedOverturn) {
+      hint = isShortBall
+        ? 'Above 50% overturn edge (high bounce clears bails) — DRS will surely overturn this OUT.'
+        : isHighMovement
+        ? 'Above 50% overturn edge (movement/inside edge) — DRS will surely overturn this OUT.'
+        : 'Above 50% overturn edge — taking DRS will surely overturn this OUT decision.';
+    } else if (confidenceTier === 'high') {
       hint = isShortBall
         ? 'High bounce detected — trajectory looks likely to clear the bails.'
         : isHighMovement
@@ -305,6 +312,10 @@ export function computeDrsProbabilityEstimate(params: {
     } else {
       hint = 'Struck plumb in front of the stumps — reviewing carries high risk of losing DRS.';
     }
+  } else if (guaranteedOverturn) {
+    hint = isFullOrYorker
+      ? 'Above 50% overturn edge (full & straight on stumps) — DRS will surely overturn to OUT.'
+      : 'Above 50% overturn edge — taking DRS will surely overturn NOT OUT to OUT.';
   } else if (confidenceTier === 'high') {
     hint = isFullOrYorker
       ? 'Full, straight trajectory hitting in front of middle — strong LBW shout.'
@@ -322,6 +333,7 @@ export function computeDrsProbabilityEstimate(params: {
     umpiresCallPct,
     retainReviewPct,
     loseReviewPct,
+    guaranteedOverturn,
     confidenceTier,
     confidenceLabel,
     hint,
@@ -334,9 +346,15 @@ export function generateLbwTrackingData(
   isSpeculativePostBall = false,
   probabilityEstimate?: DrsProbabilityEstimate
 ): DrsBallTrackingData {
+  const guaranteedOverturn = Boolean(
+    probabilityEstimate &&
+      (probabilityEstimate.guaranteedOverturn || probabilityEstimate.overturnPct > 50)
+  );
   const roll = rng();
 
-  const overturnCutoff = probabilityEstimate
+  const overturnCutoff = guaranteedOverturn
+    ? 1.01
+    : probabilityEstimate
     ? probabilityEstimate.overturnPct / 100
     : onFieldDecision === 'OUT'
     ? 0.32
@@ -352,7 +370,7 @@ export function generateLbwTrackingData(
     : 0.58;
 
   if (onFieldDecision === 'OUT') {
-    if (roll < overturnCutoff) {
+    if (guaranteedOverturn || roll < overturnCutoff) {
       const reasonRoll = rng();
       if (reasonRoll < 0.31) {
         return {
@@ -428,7 +446,7 @@ export function generateLbwTrackingData(
   }
 
   // On-field NOT OUT (bowler / fielding captain reviewing):
-  if (roll < overturnCutoff) {
+  if (guaranteedOverturn || roll < overturnCutoff) {
     return {
       pitching: rng() < 0.75 ? 'In Line' : 'Outside Off',
       impact: 'In Line',

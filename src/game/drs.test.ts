@@ -458,10 +458,23 @@ test('AI Opponent takes DRS when batting (challenging OUT) and when bowling (cha
   assert.equal(matchAiBowling.innings1.batters[0].dismissal, 'LBW');
   assert.equal(matchAiBowling.innings1.bowlingReviewsRemaining, 2);
 
-  // If AI bowling review is upheld NOT OUT -> AI loses 1 bowling review (2 -> 1)
+  // If AI bowling review is upheld NOT OUT on a <=50% borderline shout -> AI loses 1 bowling review (2 -> 1)
+  const lbwBorderlineNotOutRes = makeSampleResolution({
+    isWicket: false,
+    wicketKind: undefined,
+    outcomeLabel: 'DOT BALL',
+    ballSymbol: '0',
+    deliveryUsed: 'swing',
+    lengthUsed: 'good',
+    drsAppeal: { appealType: 'LBW', onFieldDecision: 'NOT_OUT' },
+  });
   let seqIdx2 = 0;
   const bowlUpheldSeq = [0.1, 0.95, 0.95, 0.95];
-  const aiBowlUpheld = beginDrsOrApplyDelivery(matchAiBowling, lbwNotOutRes, () => bowlUpheldSeq[seqIdx2++] ?? 0.95);
+  const aiBowlUpheld = beginDrsOrApplyDelivery(
+    matchAiBowling,
+    lbwBorderlineNotOutRes,
+    () => bowlUpheldSeq[seqIdx2++] ?? 0.95
+  );
   assert.equal(aiBowlUpheld.drsOpened, true);
   assert.equal(aiBowlUpheld.nextState.pendingDrsPopup?.finalDecisionIsOut, false);
   assert.equal(aiBowlUpheld.nextState.pendingDrsPopup?.reviewRetained, false);
@@ -522,22 +535,23 @@ test('DRS probability estimates reflect delivery context, honor verdict cutoffs,
   assert.equal(speculativeBouncer.confidenceLabel, 'RISKY — LIKELY WASTED');
   assert.ok(speculativeYorker.overturnPct > speculativeBouncer.overturnPct);
 
-  // 3) Verdict honors probabilityEstimate cutoffs (overturn, Umpire's Call, and uphold/lose)
+  // 3) Probabilistic verdict honors probabilityEstimate cutoffs when overturnPct <= 50
   const customEst = {
-    overturnPct: 60,
-    umpiresCallPct: 20,
-    retainReviewPct: 80,
-    loseReviewPct: 20,
-    confidenceTier: 'high' as const,
-    confidenceLabel: 'STRONG REVIEW' as const,
-    hint: 'Strong chance',
+    overturnPct: 45,
+    umpiresCallPct: 25,
+    retainReviewPct: 70,
+    loseReviewPct: 30,
+    guaranteedOverturn: false,
+    confidenceTier: 'medium' as const,
+    confidenceLabel: 'CLOSE CALL' as const,
+    hint: 'Close call',
   };
   const vOverturn = evaluateDrsVerdict({
     appealType: 'LBW',
     onFieldDecision: 'OUT',
     reviewsRemaining: 2,
     probabilityEstimate: customEst,
-    rng: () => 0.5, // < 0.60 -> overturned NOT OUT
+    rng: () => 0.3, // < 0.45 -> overturned NOT OUT
   });
   assert.equal(vOverturn.finalDecisionIsOut, false);
   assert.equal(vOverturn.overturned, true);
@@ -548,7 +562,7 @@ test('DRS probability estimates reflect delivery context, honor verdict cutoffs,
     onFieldDecision: 'OUT',
     reviewsRemaining: 2,
     probabilityEstimate: customEst,
-    rng: () => 0.7, // between 0.60 and 0.80 -> UMPIRE'S CALL, review retained
+    rng: () => 0.58, // between 0.45 and 0.70 -> UMPIRE'S CALL, review retained
   });
   assert.equal(vUmpCall.thirdUmpireOutcome, 'UMPIRES_CALL');
   assert.equal(vUmpCall.finalDecisionIsOut, true);
@@ -559,11 +573,48 @@ test('DRS probability estimates reflect delivery context, honor verdict cutoffs,
     onFieldDecision: 'OUT',
     reviewsRemaining: 2,
     probabilityEstimate: customEst,
-    rng: () => 0.9, // >= 0.80 -> upheld OUT, review lost
+    rng: () => 0.9, // >= 0.70 -> upheld OUT, review lost
   });
   assert.equal(vUpheld.finalDecisionIsOut, true);
   assert.equal(vUpheld.reviewRetained, false);
   assert.equal(vUpheld.nextReviewsRemaining, 1);
+
+  // 3b) Overturn probability > 50% ALWAYS overturns decision surely and retains review (for both OUT and NOT OUT)
+  const sureOverturnEst = {
+    overturnPct: 51,
+    umpiresCallPct: 20,
+    retainReviewPct: 71,
+    loseReviewPct: 29,
+    guaranteedOverturn: true,
+    confidenceTier: 'high' as const,
+    confidenceLabel: 'STRONG REVIEW' as const,
+    hint: 'Above 50% overturn edge',
+  };
+  for (const rollVal of [0.05, 0.5, 0.85, 0.99]) {
+    const outToNotOut = evaluateDrsVerdict({
+      appealType: 'LBW',
+      onFieldDecision: 'OUT',
+      reviewsRemaining: 2,
+      probabilityEstimate: sureOverturnEst,
+      rng: () => rollVal,
+    });
+    assert.equal(outToNotOut.finalDecisionIsOut, false);
+    assert.equal(outToNotOut.overturned, true);
+    assert.equal(outToNotOut.reviewRetained, true);
+    assert.equal(outToNotOut.nextReviewsRemaining, 2);
+
+    const notOutToOut = evaluateDrsVerdict({
+      appealType: 'LBW',
+      onFieldDecision: 'NOT_OUT',
+      reviewsRemaining: 2,
+      probabilityEstimate: sureOverturnEst,
+      rng: () => rollVal,
+    });
+    assert.equal(notOutToOut.finalDecisionIsOut, true);
+    assert.equal(notOutToOut.overturned, true);
+    assert.equal(notOutToOut.reviewRetained, true);
+    assert.equal(notOutToOut.nextReviewsRemaining, 2);
+  }
 
   // 4) Engine attaches probabilityEstimate to pendingDrsPopup and lbwProbability + stumpingOutPct to pendingBowlerChallenge
   const match = createInitialMatchState({
