@@ -585,18 +585,18 @@ export const PitchMapChart: React.FC<PitchMapChartProps> = ({
       </div>
 
       {/* Mobile, Tablet Portrait & Landscape Phone compact toggle button */}
-      <div className="lg:hidden land:!block absolute right-3 top-[72px] sm:top-12 land:right-2.5 land:top-9 z-20 pointer-events-auto">
+      <div className="lg:hidden land:!block absolute right-2 top-[38px] sm:top-11 land:right-2.5 land:top-9 z-20 pointer-events-auto">
         <button
           type="button"
           data-testid="pitch-map-mobile-toggle"
           aria-label="Open pitch map heatmap and length trends"
           onClick={() => setMobileOpen(true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 land:px-2 land:py-0.5 rounded-md bg-[#060f24]/90 border border-amber-400/45 text-amber-200 text-[11px] land:text-[10px] font-mono-num font-semibold cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 land:px-2 land:py-0.5 rounded-md bg-[#060f24]/90 border border-amber-400/45 text-amber-200 text-[10px] font-mono-num font-semibold cursor-pointer"
         >
-          <Crosshair className="w-3.5 h-3.5 land:w-3 land:h-3 text-amber-300" aria-hidden="true" />
+          <Crosshair className="w-3 h-3 text-amber-300" aria-hidden="true" />
           {summary.totalBalls > 0
-            ? `Pitch: ${summary.dominantLabel} (${summary.totalBalls}/6)`
-            : 'Pitch Map'}
+            ? `${summary.dominantLabel} (${summary.totalBalls}/6)`
+            : 'Pitch'}
         </button>
       </div>
 

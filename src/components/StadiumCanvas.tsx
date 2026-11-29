@@ -6,6 +6,7 @@ import {
   getDeliveryAnimDurationSec,
   getTestSessionVisuals,
 } from '../game/cricketEngine';
+import { computeFieldGeometry } from '../game/fieldLayout';
 import { getWeatherBallPhysics, getWeatherPitchPalette } from '../game/dls';
 import {
   BattingHand,
@@ -90,10 +91,9 @@ const FIELDER_RADII = [0.64, 0.56, 0.68, 0.44, 0.44, 0.66, 0.54, 0.66, 0.80];
 
 function measureHudInsets(width: number, height: number) {
   const isShortLandscape = height <= 520 && width > height;
-  const isPortrait = height > width;
   const isMobile = width < 640 && !isShortLandscape;
-  let headerBottom = isShortLandscape ? 42 : isMobile ? 74 : 62;
-  let footerTop = height - (isShortLandscape ? 160 : isMobile ? 280 : 230);
+  let headerBottom = isShortLandscape ? 42 : isMobile ? 94 : 62;
+  let footerTop = height - (isShortLandscape ? 155 : isMobile ? 310 : 220);
 
   if (typeof document !== 'undefined') {
     const hdr = document.querySelector('header');
@@ -108,40 +108,15 @@ function measureHudInsets(width: number, height: number) {
     }
   }
 
-  const topPad = isShortLandscape ? 24 : 36;
-  const bottomPad = isShortLandscape ? 26 : isPortrait && width < 768 ? 64 : 36;
   return {
-    isShortLandscape,
-    isPortrait,
-    isMobile,
     headerBottom,
     footerTop,
-    topSafe: headerBottom + topPad,
-    bottomSafe: Math.max(0, height - footerTop) + bottomPad,
   };
 }
 
-function computeFieldGeometry(width: number, height: number) {
-  const { isShortLandscape, isPortrait, isMobile, topSafe, bottomSafe } = measureHudInsets(
-    width,
-    height
-  );
-  const availH = Math.max(isShortLandscape ? 115 : 180, height - topSafe - bottomSafe);
-  const cx = width * 0.5;
-  const cy = topSafe + availH * 0.5;
-  const rx = isShortLandscape
-    ? Math.min(width * 0.42, availH * 1.48)
-    : isPortrait
-    ? Math.min(width * 0.45, availH * 0.78)
-    : Math.min(width * 0.43, availH * 0.88);
-  const ry = isShortLandscape
-    ? Math.min(availH * 0.44, rx * 0.52)
-    : isPortrait
-    ? Math.min(availH * 0.45, rx * (isMobile ? 0.92 : 0.84))
-    : Math.min(availH * 0.45, rx * 0.56);
-  const pitchW = Math.max(isShortLandscape ? 18 : 22, rx * 0.13);
-  const pitchH = isShortLandscape ? Math.max(72, ry * 0.92) : Math.max(116, ry * 0.92);
-  return { isShortLandscape, cx, cy, rx, ry, pitchW, pitchH };
+function measureFieldGeometry(width: number, height: number) {
+  const { headerBottom, footerTop } = measureHudInsets(width, height);
+  return computeFieldGeometry({ width, height, headerBottom, footerTop });
 }
 
 export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
@@ -349,7 +324,7 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
 
       if (!playing) return;
 
-      const { cx, cy, rx, ry, pitchW, pitchH } = computeFieldGeometry(width, height);
+      const { cx, cy, rx, ry, pitchW, pitchH } = measureFieldGeometry(width, height);
 
       // Floodlights (lit for Night & Twilight sessions; towers silhouette unlit in Day Tests)
       const towers = [
@@ -717,7 +692,18 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       ctx.save();
       ctx.translate(shakeX, shakeY);
 
-      const { isShortLandscape, cx, cy, rx, ry, pitchH } = computeFieldGeometry(width, height);
+      const {
+        cx,
+        cy,
+        rx,
+        ry,
+        topCreaseY,
+        botCreaseY,
+        bowlerRunupMaxOffset,
+        keeperOffset,
+        playerScale,
+      } = measureFieldGeometry(width, height);
+      const s = playerScale;
 
       // Animated Stadium Crowd Dots
       const exciteBoost = 1 + anim.crowdExcitement * 3.5;
@@ -731,10 +717,6 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
         ctx.fillRect(px - 2, py - 2, 4, 4);
       }
       ctx.globalAlpha = 1;
-
-      const pitchY = cy - pitchH / 2;
-      const topCreaseY = pitchY + pitchH * 0.14;
-      const botCreaseY = pitchY + pitchH * 0.86;
 
       const drawStumps = (sx: number, sy: number, shattered: boolean) => {
         ctx.strokeStyle = '#fde68a';
@@ -773,10 +755,10 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       drawStumps(cx, topCreaseY, false);
       drawStumps(cx, botCreaseY + 12, isWicketShattered);
 
-      let bowlerYOffset = -28;
+      let bowlerYOffset = -bowlerRunupMaxOffset;
       if (anim.active) {
         if (tNorm < 0.2) {
-          bowlerYOffset = -28 + (tNorm / 0.2) * 26;
+          bowlerYOffset = -bowlerRunupMaxOffset + (tNorm / 0.2) * (bowlerRunupMaxOffset - 2);
         } else if (tNorm < 0.35) {
           bowlerYOffset = -2 + ((tNorm - 0.2) / 0.15) * 6;
         } else {
@@ -788,32 +770,109 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       const isLeftHanded = propsRef.current.strikerHand === 'left';
       const isAroundWicket = propsRef.current.bowlingSide === 'round';
       const bowlerOnRight = isLeftHanded ? !isAroundWicket : isAroundWicket;
-      const bowlerX = bowlerOnRight ? cx + 14 : cx - 14;
+      const bowlerX = bowlerOnRight ? cx + 14 * s : cx - 14 * s;
       const bowlerY = topCreaseY + bowlerYOffset;
-      const ballReleaseX = bowlerOnRight ? bowlerX - 6 : bowlerX + 6;
-      ctx.fillStyle = bowlJersey;
+      const ballReleaseX = bowlerOnRight ? bowlerX - 6 * s : bowlerX + 6 * s;
+
+      // Ground shadow under bowler
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
       ctx.beginPath();
-      ctx.roundRect(bowlerX - 6, bowlerY - 8, 12, 16, 4);
+      ctx.ellipse(bowlerX, bowlerY + 11 * s, 8 * s, 3.2 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Legs
+      ctx.fillStyle = bowlJersey;
+      ctx.fillRect(bowlerX - 4.5 * s, bowlerY + 5 * s, 3.5 * s, 6.5 * s);
+      ctx.fillRect(bowlerX + 1 * s, bowlerY + 5 * s, 3.5 * s, 6.5 * s);
+      // Bowling arm raised at release
+      if (anim.active && tNorm >= 0.14 && tNorm <= 0.36) {
+        ctx.strokeStyle = '#fed7aa';
+        ctx.lineWidth = 2.6 * s;
+        ctx.beginPath();
+        ctx.moveTo(bowlerOnRight ? bowlerX - 5 * s : bowlerX + 5 * s, bowlerY - 4 * s);
+        ctx.lineTo(ballReleaseX, bowlerY - 14 * s);
+        ctx.stroke();
+      }
+      // Torso with crisp dark outline for visibility
+      ctx.fillStyle = bowlJersey;
+      ctx.strokeStyle = isTestKit ? bowlTeam.primaryColor : 'rgba(9, 13, 22, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(bowlerX - 7 * s, bowlerY - 8 * s, 14 * s, 15 * s, 4 * s);
+      ctx.fill();
+      ctx.stroke();
+      // Head + Cap
       ctx.fillStyle = '#fed7aa';
       ctx.beginPath();
-      ctx.arc(bowlerX, bowlerY - 12, 5.5, 0, Math.PI * 2);
+      ctx.arc(bowlerX, bowlerY - 12.5 * s, 5.5 * s, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.7)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
       ctx.fillStyle = isTestKit ? bowlTeam.primaryColor : bowlTeam.secondaryColor;
       ctx.beginPath();
-      ctx.arc(bowlerX, bowlerY - 14, 5.5, Math.PI, 0);
+      ctx.arc(bowlerX, bowlerY - 14 * s, 5.6 * s, Math.PI, 0);
       ctx.fill();
 
-      // Wicketkeeper
-      const wkX = cx;
-      const wkY = botCreaseY + (isShortLandscape ? 18 : 34);
-      ctx.fillStyle = bowlJersey;
+      // Non-Striker Batter (opposite side of stumps at bowler's end, backing up on delivery)
+      const nonStrikerX = bowlerOnRight ? cx - 14 * s : cx + 14 * s;
+      const backupOffset = anim.active ? Math.min(10, tNorm * 16) : 0;
+      const nonStrikerY = topCreaseY + 2 * s + backupOffset;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
       ctx.beginPath();
-      ctx.arc(wkX, wkY, 6.5, 0, Math.PI * 2);
+      ctx.ellipse(nonStrikerX, nonStrikerY + 11 * s, 7.5 * s, 3 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Batting pads
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(nonStrikerX - 4.5 * s, nonStrikerY + 5 * s, 3.8 * s, 6.5 * s);
+      ctx.fillRect(nonStrikerX + 0.7 * s, nonStrikerY + 5 * s, 3.8 * s, 6.5 * s);
+      // Jersey
+      ctx.fillStyle = batJersey;
+      ctx.strokeStyle = isTestKit ? batTeam.primaryColor : 'rgba(9, 13, 22, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(nonStrikerX - 6.5 * s, nonStrikerY - 7.5 * s, 13 * s, 13.5 * s, 4 * s);
+      ctx.fill();
+      ctx.stroke();
+      // Helmet
+      ctx.fillStyle = batTeam.primaryColor;
+      ctx.beginPath();
+      ctx.arc(nonStrikerX, nonStrikerY - 11.5 * s, 5.4 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.75)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      // Non-striker bat
+      ctx.fillStyle = '#d97706';
+      ctx.fillRect(
+        bowlerOnRight ? nonStrikerX - 8.5 * s : nonStrikerX + 5.5 * s,
+        nonStrikerY - 3 * s,
+        3 * s,
+        13 * s
+      );
+
+      // Wicketkeeper (framed proportionally behind striker's stumps)
+      const wkX = cx;
+      const wkY = botCreaseY + keeperOffset;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(wkX, wkY + 7 * s, 8 * s, 3.2 * s, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = bowlJersey;
+      ctx.strokeStyle = isTestKit ? bowlTeam.primaryColor : 'rgba(9, 13, 22, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(wkX, wkY, 7.2 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.fillStyle = '#fed7aa';
       ctx.beginPath();
-      ctx.arc(wkX, wkY - 7, 4.5, 0, Math.PI * 2);
+      ctx.arc(wkX, wkY - 7 * s, 4.8 * s, 0, Math.PI * 2);
+      ctx.fill();
+      // Keeper gloves highlight
+      ctx.fillStyle = '#facc15';
+      ctx.beginPath();
+      ctx.arc(wkX - 6 * s, wkY - 1 * s, 2.3 * s, 0, Math.PI * 2);
+      ctx.arc(wkX + 6 * s, wkY - 1 * s, 2.3 * s, 0, Math.PI * 2);
       ctx.fill();
 
       let ballX = ballReleaseX;
@@ -1053,20 +1112,25 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
           ctx.stroke();
         }
 
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(fx, fy + 6.5 * s, 7.5 * s, 3 * s, 0, 0, Math.PI * 2);
+        ctx.fill();
+
         ctx.fillStyle = bowlJersey;
         ctx.beginPath();
-        ctx.arc(fx, fy, isCatcher ? 7.6 : 7, 0, Math.PI * 2);
+        ctx.arc(fx, fy, (isCatcher ? 8.2 : 7.4) * s, 0, Math.PI * 2);
         ctx.fill();
         ctx.strokeStyle = isCatchComplete
           ? '#facc15'
           : isTestKit
           ? bowlTeam.primaryColor
-          : 'rgba(255,255,255,0.65)';
-        ctx.lineWidth = isCatchComplete ? 2 : 1.4;
+          : 'rgba(9, 13, 22, 0.85)';
+        ctx.lineWidth = isCatchComplete ? 2.2 : 1.6;
         ctx.stroke();
         ctx.fillStyle = '#fed7aa';
         ctx.beginPath();
-        ctx.arc(fx, fy - 7, 4.5, 0, Math.PI * 2);
+        ctx.arc(fx, fy - 7 * s, 4.7 * s, 0, Math.PI * 2);
         ctx.fill();
 
         if (isCatchComplete) {
@@ -1088,8 +1152,8 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       });
 
       // Striker Batsman (Right-Handed vs Left-Handed Stance)
-      const batX = isLeftHanded ? cx - 14 : cx + 14;
-      const batY = botCreaseY - 4;
+      const batX = isLeftHanded ? cx - 15 * s : cx + 15 * s;
+      const batY = botCreaseY - 4 * s;
       const swingAngle =
         anim.active && tNorm >= 0.4 && tNorm <= 0.65
           ? isLeftHanded
@@ -1099,27 +1163,43 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
           ? 0.55
           : -0.55;
 
-      ctx.fillStyle = '#fef9c3';
-      ctx.fillRect(batX - 5, batY + 5, 4, 10);
-      ctx.fillRect(batX + 1, batY + 5, 4, 10);
-      ctx.fillStyle = batJersey;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.44)';
       ctx.beginPath();
-      ctx.roundRect(batX - 6, batY - 8, 12, 14, 4);
+      ctx.ellipse(batX, batY + 15 * s, 8.5 * s, 3.4 * s, 0, 0, Math.PI * 2);
       ctx.fill();
+
+      // Batting Pads
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.6)';
+      ctx.lineWidth = 0.9;
+      ctx.fillRect(batX - 5.2 * s, batY + 5 * s, 4.4 * s, 10 * s);
+      ctx.fillRect(batX + 0.8 * s, batY + 5 * s, 4.4 * s, 10 * s);
+      // Jersey torso
+      ctx.fillStyle = batJersey;
+      ctx.strokeStyle = isTestKit ? batTeam.primaryColor : 'rgba(9, 13, 22, 0.85)';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.roundRect(batX - 7 * s, batY - 8.5 * s, 14 * s, 14.5 * s, 4 * s);
+      ctx.fill();
+      ctx.stroke();
+      // Helmet + Grille
       ctx.fillStyle = batTeam.primaryColor;
       ctx.beginPath();
-      ctx.arc(batX, batY - 12, 5.8, 0, Math.PI * 2);
+      ctx.arc(batX, batY - 12.5 * s, 6 * s, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = 'rgba(9, 13, 22, 0.78)';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
       ctx.fillStyle = '#e2e8f0';
-      ctx.fillRect(isLeftHanded ? batX - 1 : batX - 4, batY - 12, 5, 2.5);
+      ctx.fillRect(isLeftHanded ? batX - 1 * s : batX - 4.5 * s, batY - 12.5 * s, 5.5 * s, 2.6 * s);
 
       ctx.save();
-      ctx.translate(isLeftHanded ? batX + 4 : batX - 4, batY);
+      ctx.translate(isLeftHanded ? batX + 4 * s : batX - 4 * s, batY);
       ctx.rotate(swingAngle);
       ctx.fillStyle = '#d97706';
-      ctx.fillRect(-2, -18, 4.5, 18);
+      ctx.fillRect(-2.2 * s, -19 * s, 4.8 * s, 19 * s);
       ctx.fillStyle = '#fef3c7';
-      ctx.fillRect(-1.5, -17, 2, 14);
+      ctx.fillRect(-1.5 * s, -18 * s, 2.2 * s, 14 * s);
       ctx.restore();
 
       // Ball (Red in Day Test, glowing Pink in Night/D-N Test, White in Limited Overs)

@@ -374,15 +374,15 @@ export const RunRateChart: React.FC<RunRateChartProps> = ({
       </div>
 
       {/* Mobile, Tablet Portrait & Landscape Phone compact toggle button */}
-      <div className="lg:hidden land:!block absolute left-3 top-12 sm:top-12 land:left-2.5 land:top-9 z-20 pointer-events-auto">
+      <div className="lg:hidden land:!block absolute left-2 top-[38px] sm:top-11 land:left-2.5 land:top-9 z-20 pointer-events-auto">
         <button
           type="button"
           onClick={() => setMobileOpen(true)}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 land:px-2 land:py-0.5 rounded-md bg-[#060f24]/90 border border-cyan-500/40 text-cyan-200 text-[11px] land:text-[10px] font-mono-num font-semibold cursor-pointer"
+          className="inline-flex items-center gap-1 px-2 py-0.5 land:px-2 land:py-0.5 rounded-md bg-[#060f24]/90 border border-cyan-500/40 text-cyan-200 text-[10px] font-mono-num font-semibold cursor-pointer"
         >
-          <BarChart3 className="w-3.5 h-3.5 land:w-3 land:h-3 text-cyan-300" aria-hidden="true" />
+          <BarChart3 className="w-3 h-3 text-cyan-300" aria-hidden="true" />
           {isChase && runsNeeded !== null
-            ? `Need ${runsNeeded} in ${ballsRemaining}b`
+            ? `Need ${runsNeeded} (${ballsRemaining}b)`
             : `Proj ${predictedTotal}`}
         </button>
       </div>

@@ -519,11 +519,11 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* OVER BALL TRACKER & ON-FIELD BATTER CARDS */}
       <div className="relative flex-1 w-full min-h-0">
-        {/* Top Row: 6-Ball Over Tracker + Declare + Bowler Chip */}
-        <div className="w-full px-3 sm:px-4 land:px-2.5 pt-2 land:pt-1 flex flex-wrap sm:flex-nowrap land:flex-nowrap items-center justify-between gap-x-2 gap-y-1.5">
+        {/* Top Row: 6-Ball Over Tracker + Declare + Bowler Chip (always single row) */}
+        <div className="w-full px-2 sm:px-4 land:px-2.5 pt-1.5 land:pt-1 flex flex-nowrap items-center justify-between gap-1.5 sm:gap-2">
           <div
             aria-label="Current over balls"
-            className="flex items-center gap-1 sm:gap-1.5 shrink-0"
+            className="flex items-center gap-0.5 sm:gap-1.5 shrink-0"
           >
             {Array.from({ length: 6 }).map((_, idx) => {
               const sym = active.currentOverBalls[idx];
@@ -533,7 +533,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               return (
                 <span
                   key={idx}
-                  className={`w-6 h-6 sm:w-7 sm:h-7 land:w-5 land:h-5 rounded-full border flex items-center justify-center text-[11px] sm:text-xs land:text-[10px] font-mono-num font-bold ${
+                  className={`w-5 h-5 sm:w-7 sm:h-7 land:w-5 land:h-5 rounded-full border flex items-center justify-center text-[10px] sm:text-xs land:text-[10px] font-mono-num font-bold ${
                     !sym
                       ? 'border-slate-500/45 text-slate-500 bg-[#060f24]/60'
                       : isW
@@ -551,12 +551,12 @@ export const GameHud: React.FC<GameHudProps> = ({
             })}
           </div>
 
-          <div className="flex items-center gap-2 land:gap-1.5 min-w-0 max-w-full ml-auto">
+          <div className="flex items-center gap-1.5 sm:gap-2 land:gap-1.5 min-w-0 ml-auto">
             {canDeclare && (
               <button
                 type="button"
                 onClick={onDeclareInnings}
-                className="pointer-events-auto inline-flex items-center gap-1 px-2.5 py-1 land:px-2 land:py-0.5 rounded-md bg-amber-400/20 border border-amber-400 text-amber-300 hover:bg-amber-400 hover:text-slate-950 text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="pointer-events-auto inline-flex items-center gap-1 px-2 py-0.5 sm:px-2.5 sm:py-1 land:px-2 land:py-0.5 rounded-md bg-amber-400/20 border border-amber-400 text-amber-300 hover:bg-amber-400 hover:text-slate-950 text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Flag className="w-3 h-3" aria-hidden="true" />
                 Declare
@@ -567,20 +567,20 @@ export const GameHud: React.FC<GameHudProps> = ({
                 type="button"
                 data-testid="opening-bowler-change-btn"
                 onClick={() => setShowOpeningBowlerPicker(true)}
-                className="pointer-events-auto px-2 py-1 land:py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/70 text-cyan-200 hover:bg-cyan-400 hover:text-slate-950 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                className="pointer-events-auto px-1.5 sm:px-2 py-0.5 sm:py-1 land:py-0.5 rounded-md bg-cyan-500/20 border border-cyan-400/70 text-cyan-200 hover:bg-cyan-400 hover:text-slate-950 text-[10px] font-bold uppercase tracking-wider transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 Change
               </button>
             )}
             <div
-              className={`px-2.5 sm:px-3 land:px-2 py-1 land:py-0.5 rounded-md bg-[#060f24]/85 border border-cyan-500/30 text-[11px] sm:text-xs land:text-[10px] text-slate-200 font-mono-num flex items-center gap-1.5 min-w-0 ${
-                canDeclare || canSwapOpeningBowler ? '' : 'max-w-[162px] sm:max-w-none land:max-w-none'
+              className={`px-2 sm:px-3 land:px-2 py-0.5 sm:py-1 land:py-0.5 rounded-md bg-[#060f24]/85 border border-cyan-500/30 text-[10px] sm:text-xs land:text-[10px] text-slate-200 font-mono-num flex items-center gap-1 sm:gap-1.5 min-w-0 ${
+                canDeclare || canSwapOpeningBowler ? 'max-w-[136px] sm:max-w-none land:max-w-none' : 'max-w-[162px] sm:max-w-none land:max-w-none'
               }`}
             >
               <span className="hidden sm:inline shrink-0">Bowler: </span>
               <span className="text-cyan-300 font-semibold truncate">{active.bowlerName}</span>
               <span
-                className={`px-1.5 py-0.5 land:py-0 rounded text-[9px] font-bold uppercase shrink-0 ${
+                className={`px-1 py-0.5 land:py-0 rounded text-[8.5px] sm:text-[9px] font-bold uppercase shrink-0 ${
                   activeBowlerStyle === 'spin'
                     ? 'bg-purple-500/25 text-purple-200 border border-purple-400/50'
                     : 'bg-amber-500/25 text-amber-200 border border-amber-400/50'
@@ -643,48 +643,14 @@ export const GameHud: React.FC<GameHudProps> = ({
           <span className="font-mono-num text-xs land:text-[11px] font-bold text-amber-400 shrink-0">
             {nonStriker?.runs ?? 0}({nonStriker?.balls ?? 0})
           </span>
+          <span className="hidden land:inline text-[10px] font-mono-num text-cyan-200/90 border-l border-slate-600/60 pl-1.5 shrink-0">
+            P {active.partnershipRuns}({active.partnershipBalls})
+          </span>
         </div>
 
-        {/* Mobile Portrait Live Striker & Non-Striker Strip */}
-        <div className="md:hidden land:!hidden absolute bottom-11 left-2 right-2 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#060f24]/92 border border-cyan-500/35 min-w-0">
-            <span
-              className={`px-1 py-0.5 rounded text-[8px] font-mono-num font-bold shrink-0 ${
-                strikerHand === 'left'
-                  ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
-                  : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
-              }`}
-            >
-              {strikerHand === 'left' ? 'LHB' : 'RHB'}
-            </span>
-            <span className="text-[11px] font-semibold text-white truncate">{striker?.name}*</span>
-            <span className="font-mono-num text-[11px] font-bold text-amber-400 shrink-0">
-              {striker?.runs ?? 0}({striker?.balls ?? 0})
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#060f24]/92 border border-cyan-500/35 min-w-0">
-            <span
-              className={`px-1 py-0.5 rounded text-[8px] font-mono-num font-bold shrink-0 ${
-                nonStrikerHand === 'left'
-                  ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
-                  : 'bg-cyan-500/20 text-cyan-200 border border-cyan-400/40'
-              }`}
-            >
-              {nonStrikerHand === 'left' ? 'LHB' : 'RHB'}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-200 truncate">{nonStriker?.name}</span>
-            <span className="font-mono-num text-[11px] font-bold text-amber-400 shrink-0">
-              {nonStriker?.runs ?? 0}({nonStriker?.balls ?? 0})
-            </span>
-          </div>
-        </div>
-
-        {/* Partnership badge centered below pitch */}
-        <div className="absolute bottom-2.5 sm:bottom-3 land:bottom-1.5 left-1/2 -translate-x-1/2 px-3 sm:px-3.5 land:px-2 py-1 land:py-0.5 rounded-md bg-[#060f24]/88 border border-slate-500/40 text-[11px] sm:text-xs land:text-[10px] font-mono-num text-slate-200 whitespace-nowrap">
-          <span className="land:hidden">Partnership: </span>
-          <span className="hidden land:inline">P&apos;ship: </span>
-          {active.partnershipRuns}({active.partnershipBalls})
+        {/* Partnership badge centered below pitch (tablet/desktop only; docked in footer on mobile portrait & in right badge on short landscape) */}
+        <div className="hidden md:block land:!hidden absolute bottom-2.5 sm:bottom-3 left-1/2 -translate-x-1/2 px-3 sm:px-3.5 py-1 rounded-md bg-[#060f24]/88 border border-slate-500/40 text-[11px] sm:text-xs font-mono-num text-slate-200 whitespace-nowrap">
+          Partnership: {active.partnershipRuns}({active.partnershipBalls})
         </div>
 
         {/* AI Thinking indicator */}
@@ -718,14 +684,56 @@ export const GameHud: React.FC<GameHudProps> = ({
       </div>
 
       {/* BOTTOM REAL-TIME COMMENTARY BOX & CONTROL DECK */}
-      <footer className="pointer-events-auto w-full bg-[#050d20]/96 border-t border-cyan-500/30 px-2.5 sm:px-5 land:px-2.5 pt-2 land:pt-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] land:pb-[max(0.25rem,env(safe-area-inset-bottom))] space-y-2 land:space-y-1">
+      <footer className="pointer-events-auto w-full bg-[#050d20]/96 border-t border-cyan-500/30 px-2 sm:px-5 land:px-2.5 pt-1.5 sm:pt-2 land:pt-1 pb-[max(0.45rem,env(safe-area-inset-bottom))] land:pb-[max(0.25rem,env(safe-area-inset-bottom))] space-y-1.5 sm:space-y-2 land:space-y-1">
+        {/* Docked Mobile Portrait Batters & Partnership Ribbon (keeps cricket field unobstructed) */}
+        <div
+          data-testid="mobile-batters-dock"
+          className="md:hidden land:!hidden max-w-6xl mx-auto flex items-center justify-between gap-1.5 px-2 py-1 rounded bg-[#08132d] border border-cyan-500/25 text-[10px] font-mono-num"
+        >
+          <div className="flex items-center gap-1 min-w-0 flex-1">
+            <span
+              className={`px-1 rounded text-[8px] font-bold shrink-0 ${
+                strikerHand === 'left'
+                  ? 'bg-emerald-500/25 text-emerald-300'
+                  : 'bg-cyan-500/20 text-cyan-200'
+              }`}
+            >
+              {strikerHand === 'left' ? 'L' : 'R'}
+            </span>
+            <span className="text-white font-semibold truncate">{striker?.name}*</span>
+            <span className="text-amber-300 font-bold shrink-0 tabular-nums">
+              {striker?.runs ?? 0}({striker?.balls ?? 0})
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 min-w-0 flex-1 justify-center">
+            <span
+              className={`px-1 rounded text-[8px] font-bold shrink-0 ${
+                nonStrikerHand === 'left'
+                  ? 'bg-emerald-500/25 text-emerald-300'
+                  : 'bg-cyan-500/20 text-cyan-200'
+              }`}
+            >
+              {nonStrikerHand === 'left' ? 'L' : 'R'}
+            </span>
+            <span className="text-slate-200 truncate">{nonStriker?.name}</span>
+            <span className="text-amber-300 font-bold shrink-0 tabular-nums">
+              {nonStriker?.runs ?? 0}({nonStriker?.balls ?? 0})
+            </span>
+          </div>
+
+          <span className="text-cyan-200/90 font-semibold shrink-0 tabular-nums pl-1 border-l border-slate-700/70">
+            P {active.partnershipRuns}({active.partnershipBalls})
+          </span>
+        </div>
+
         {/* Real-Time Ball-by-Ball Commentary Box */}
         <div
           data-testid="commentary-box"
           role="log"
           aria-live="polite"
           aria-label="Live match commentary"
-          className="max-w-6xl mx-auto rounded-md bg-[#08132d] border border-cyan-500/30 px-3 land:px-2.5 py-1.5 land:py-1 max-h-[68px] sm:max-h-[76px] land:max-h-[26px] overflow-y-auto land:overflow-hidden space-y-1 land:space-y-0"
+          className="max-w-6xl mx-auto rounded-md bg-[#08132d] border border-cyan-500/30 px-2.5 sm:px-3 land:px-2.5 py-1 sm:py-1.5 land:py-1 max-h-[42px] sm:max-h-[72px] land:max-h-[26px] overflow-y-auto land:overflow-hidden space-y-1 land:space-y-0"
         >
           {match.mode === 'pvp' && (match.pvpTurnPhase === 'bowl_select' || match.pvpTurnPhase === 'bat_select') && (
             <div className="flex items-start gap-2 text-xs land:text-[11px] text-cyan-200 font-semibold border-b border-cyan-500/20 pb-1 land:pb-0 land:border-none">
@@ -829,7 +837,14 @@ export const GameHud: React.FC<GameHudProps> = ({
               })}
             </div>
           ) : (
-            <div className="space-y-2 land:space-y-1">
+            <div className="space-y-1.5 sm:space-y-2 land:space-y-1">
+              {drsDecisionPath && !match.pendingDrsPopup && screen === 'playing' && (
+                <DrsDecisionPath
+                  pathState={drsDecisionPath}
+                  hasModalOverlay={false}
+                  inline
+                />
+              )}
               {/* Post-Ball Bowler Appeal Bar (NOT OUT dot ball -> Take DRS for LBW or 3rd Umpire for Stumping) */}
               {match.pendingBowlerChallenge && userControlsBowling && !controlsLocked && (() => {
                 const challenge = match.pendingBowlerChallenge;
@@ -909,9 +924,9 @@ export const GameHud: React.FC<GameHudProps> = ({
               })()}
 
               {/* Auto-Detected Bowler Style Control Lock (Pacer vs Spinner) + Side Switch (Over/Around) */}
-              <div className="flex flex-wrap items-center justify-between gap-2 land:gap-1.5">
-                <div className="flex flex-wrap items-center gap-2 land:gap-1.5">
-                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#08132b] border border-cyan-500/35">
+              <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 land:gap-1.5">
+                <div className="flex flex-nowrap items-center justify-between sm:justify-start w-full sm:w-auto gap-1.5 sm:gap-2 land:gap-1.5">
+                  <div className="inline-flex items-center p-0.5 rounded-lg bg-[#08132b] border border-cyan-500/35 shrink-0">
                     <button
                       type="button"
                       disabled={controlsLocked || activeBowlerStyle !== 'pace'}
@@ -921,13 +936,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                           ? 'Locked: Current bowler is a Spinner'
                           : 'Pace & Seam deliveries enabled'
                       }
-                      className={`inline-flex items-center gap-1 px-2.5 sm:px-3 land:px-2 py-1 land:py-0.5 rounded-md text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 px-2 sm:px-3 land:px-2 py-0.5 sm:py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                         effectiveBowlingTab === 'pace'
                           ? 'bg-amber-400 text-slate-950 cursor-pointer'
                           : 'text-slate-500 opacity-45 cursor-not-allowed'
                       }`}
                     >
-                      {activeBowlerStyle !== 'pace' && <Lock className="w-3 h-3" aria-hidden="true" />}
+                      {activeBowlerStyle !== 'pace' && <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />}
                       Pace (5)
                     </button>
                     <button
@@ -939,13 +954,13 @@ export const GameHud: React.FC<GameHudProps> = ({
                           ? 'Locked: Current bowler is a Pacer'
                           : 'Spin Variations enabled'
                       }
-                      className={`inline-flex items-center gap-1 px-2.5 sm:px-3 land:px-2 py-1 land:py-0.5 rounded-md text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
+                      className={`inline-flex items-center gap-1 px-2 sm:px-3 land:px-2 py-0.5 sm:py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap ${
                         effectiveBowlingTab === 'spin'
                           ? 'bg-purple-400 text-slate-950 cursor-pointer'
                           : 'text-slate-500 opacity-45 cursor-not-allowed'
                       }`}
                     >
-                      {activeBowlerStyle !== 'spin' && <Lock className="w-3 h-3" aria-hidden="true" />}
+                      {activeBowlerStyle !== 'spin' && <Lock className="w-2.5 h-2.5 sm:w-3 sm:h-3" aria-hidden="true" />}
                       Spin (6)
                     </button>
                   </div>
@@ -955,14 +970,14 @@ export const GameHud: React.FC<GameHudProps> = ({
                     data-testid="bowling-side-toggle"
                     role="group"
                     aria-label="Bowling side"
-                    className="inline-flex items-center p-0.5 rounded-lg bg-[#08132b] border border-cyan-500/35"
+                    className="inline-flex items-center p-0.5 rounded-lg bg-[#08132b] border border-cyan-500/35 shrink-0"
                   >
                     <button
                       type="button"
                       disabled={controlsLocked}
                       aria-pressed={currentBowlingSide === 'over'}
                       onClick={() => onSelectBowlingSide('over')}
-                      className={`px-2.5 land:px-2 py-1 land:py-0.5 rounded-md text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+                      className={`px-2 sm:px-2.5 land:px-2 py-0.5 sm:py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
                         currentBowlingSide === 'over'
                           ? 'bg-cyan-400 text-slate-950'
                           : 'text-slate-300 hover:text-white'
@@ -975,7 +990,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       disabled={controlsLocked}
                       aria-pressed={currentBowlingSide === 'round'}
                       onClick={() => onSelectBowlingSide('round')}
-                      className={`px-2.5 land:px-2 py-1 land:py-0.5 rounded-md text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+                      className={`px-2 sm:px-2.5 land:px-2 py-0.5 sm:py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
                         currentBowlingSide === 'round'
                           ? 'bg-cyan-400 text-slate-950'
                           : 'text-slate-300 hover:text-white'
@@ -1011,7 +1026,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               </div>
 
               <div
-                className={`grid gap-2 land:gap-1 ${
+                className={`grid gap-1.5 sm:gap-2 land:gap-1 ${
                   effectiveBowlingTab === 'spin'
                     ? 'grid-cols-3 sm:grid-cols-6 land:grid-cols-6'
                     : 'grid-cols-3 sm:grid-cols-5 land:grid-cols-5'
@@ -1027,7 +1042,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         type="button"
                         disabled={controlsLocked}
                         onClick={() => onSelectDeliveryType(del)}
-                        className={`min-h-[40px] sm:min-h-[42px] land:min-h-0 py-2 land:py-1 px-2 land:px-1 rounded-lg border text-xs land:text-[11px] font-semibold tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                        className={`min-h-[34px] sm:min-h-[42px] land:min-h-0 py-1.5 sm:py-2 land:py-1 px-1.5 sm:px-2 land:px-1 rounded-lg border text-[11px] sm:text-xs land:text-[11px] font-semibold tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
                           activeSel
                             ? 'bg-cyan-400/20 border-cyan-300 text-white'
                             : `bg-[#08132b] ${meta.border} ${meta.text} hover:bg-[#0e1f45]`
@@ -1044,15 +1059,15 @@ export const GameHud: React.FC<GameHudProps> = ({
               {effectiveBowlingTab === 'pace' ? (
                 <div
                   data-testid="pace-speed-controller"
-                  className="flex flex-col sm:flex-row land:flex-row sm:items-center land:items-center justify-between gap-1.5 sm:gap-2 land:gap-1.5 px-2.5 land:px-2 py-1.5 land:py-1 rounded-lg bg-[#08132b] border border-amber-500/35"
+                  className="flex flex-col sm:flex-row land:flex-row sm:items-center land:items-center justify-between gap-1 sm:gap-2 land:gap-1.5 px-2 sm:px-2.5 land:px-2 py-1 sm:py-1.5 land:py-1 rounded-lg bg-[#08132b] border border-amber-500/35"
                 >
                   <div className="flex items-center justify-between sm:justify-start gap-2 land:gap-1.5 shrink-0">
-                    <span className="text-[11px] land:text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                    <span className="text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider text-amber-300">
                       Pace Speed
                     </span>
                     <span
                       data-testid="pace-speed-value"
-                      className="font-mono-num text-xs land:text-[11px] font-bold px-2 py-0.5 land:py-0 rounded bg-amber-400/20 border border-amber-400/50 text-amber-200 tabular-nums"
+                      className="font-mono-num text-[11px] sm:text-xs land:text-[11px] font-bold px-2 py-0.5 land:py-0 rounded bg-amber-400/20 border border-amber-400/50 text-amber-200 tabular-nums"
                     >
                       {selectedPaceSpeedKph} kph · {getPaceSpeedLabel(selectedPaceSpeedKph)}
                     </span>
@@ -1092,15 +1107,15 @@ export const GameHud: React.FC<GameHudProps> = ({
               ) : (
                 <div
                   data-testid="spin-degree-controller"
-                  className="flex flex-col sm:flex-row land:flex-row sm:items-center land:items-center justify-between gap-1.5 sm:gap-2 land:gap-1.5 px-2.5 land:px-2 py-1.5 land:py-1 rounded-lg bg-[#08132b] border border-purple-500/40"
+                  className="flex flex-col sm:flex-row land:flex-row sm:items-center land:items-center justify-between gap-1 sm:gap-2 land:gap-1.5 px-2 sm:px-2.5 land:px-2 py-1 sm:py-1.5 land:py-1 rounded-lg bg-[#08132b] border border-purple-500/40"
                 >
                   <div className="flex items-center justify-between sm:justify-start gap-2 land:gap-1.5 shrink-0">
-                    <span className="text-[11px] land:text-[10px] font-bold uppercase tracking-wider text-purple-300">
+                    <span className="text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider text-purple-300">
                       Spin Degree
                     </span>
                     <span
                       data-testid="spin-degree-value"
-                      className="font-mono-num text-xs land:text-[11px] font-bold px-2 py-0.5 land:py-0 rounded bg-purple-500/20 border border-purple-400/50 text-purple-200 tabular-nums"
+                      className="font-mono-num text-[11px] sm:text-xs land:text-[11px] font-bold px-2 py-0.5 land:py-0 rounded bg-purple-500/20 border border-purple-400/50 text-purple-200 tabular-nums"
                     >
                       {selectedSpinDegree}° · {getSpinDegreeLabel(selectedSpinDegree)}
                     </span>
@@ -1140,8 +1155,8 @@ export const GameHud: React.FC<GameHudProps> = ({
               )}
 
               {/* In mobile landscape, group Lengths (left 3 cols) + BOWL (right 2 cols) side-by-side to keep field wide open */}
-              <div className="space-y-2 land:space-y-0 land:grid land:grid-cols-5 land:gap-1.5">
-                <div className="grid grid-cols-3 gap-2 land:gap-1 land:col-span-3">
+              <div className="space-y-1.5 sm:space-y-2 land:space-y-0 land:grid land:grid-cols-5 land:gap-1.5">
+                <div className="grid grid-cols-3 gap-1.5 sm:gap-2 land:gap-1 land:col-span-3">
                   {LENGTHS_ORDER.map((len) => {
                     const activeLen = selectedDeliveryLength === len;
                     return (
@@ -1150,7 +1165,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                         type="button"
                         disabled={controlsLocked}
                         onClick={() => onSelectDeliveryLength(len)}
-                        className={`min-h-[40px] land:min-h-0 py-2 land:py-1 px-3 land:px-1.5 rounded-lg border text-xs land:text-[11px] font-semibold tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
+                        className={`min-h-[34px] sm:min-h-[40px] land:min-h-0 py-1.5 sm:py-2 land:py-1 px-2 sm:px-3 land:px-1.5 rounded-lg border text-[11px] sm:text-xs land:text-[11px] font-semibold tracking-wider transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 ${
                           activeLen
                             ? 'bg-cyan-500/25 border-cyan-300 text-cyan-200'
                             : 'bg-[#08132b] border-slate-600/60 text-slate-300 hover:border-cyan-400/60'
@@ -1166,7 +1181,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                   type="button"
                   disabled={controlsLocked}
                   onClick={onBowl}
-                  className="w-full land:col-span-2 min-h-[44px] land:min-h-0 py-2.5 land:py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-display text-lg land:text-base tracking-widest uppercase transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-amber-400"
+                  className="w-full land:col-span-2 min-h-[38px] sm:min-h-[44px] land:min-h-0 py-1.5 sm:py-2.5 land:py-1 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white font-display text-base sm:text-lg land:text-base tracking-widest uppercase transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-amber-400"
                 >
                   BOWL
                 </button>
@@ -1296,8 +1311,8 @@ export const GameHud: React.FC<GameHudProps> = ({
         </div>
       )}
 
-      {/* DRS DECISION PATH PROGRESS BAR (Signal -> Review -> Verdict) */}
-      {drsDecisionPath && screen === 'playing' && (
+      {/* DRS DECISION PATH PROGRESS BAR (Modal active: Signal -> Review -> Verdict) */}
+      {drsDecisionPath && match.pendingDrsPopup && screen === 'playing' && (
         <DrsDecisionPath
           pathState={drsDecisionPath}
           hasModalOverlay={Boolean(match.pendingDrsPopup || isOverPopupVisible)}

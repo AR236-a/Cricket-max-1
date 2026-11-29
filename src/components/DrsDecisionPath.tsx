@@ -5,11 +5,13 @@ import { Check, Radio, ShieldAlert, Tv, XCircle } from 'lucide-react';
 interface DrsDecisionPathProps {
   pathState: DrsDecisionPathState;
   hasModalOverlay: boolean;
+  inline?: boolean;
 }
 
 export const DrsDecisionPath: React.FC<DrsDecisionPathProps> = ({
   pathState,
   hasModalOverlay,
+  inline = false,
 }) => {
   const barColor =
     pathState.verdictTone === 'out'
@@ -37,11 +39,15 @@ export const DrsDecisionPath: React.FC<DrsDecisionPathProps> = ({
       data-active-step={pathState.activeStep}
       data-progress-pct={pathState.progressPct}
       aria-label={`DRS Decision Path: ${pathState.headline}`}
-      className={`pointer-events-none fixed left-1/2 -translate-x-1/2 w-[min(94vw,640px)] rounded-xl bg-[#071128]/96 border ${containerBorder} px-3 py-2 land:px-2 land:py-1 shadow-[0_8px_30px_rgba(2,6,23,0.72)] ${
-        hasModalOverlay
-          ? 'top-2 sm:top-3 land:top-1 z-50'
-          : 'top-[84px] sm:top-[90px] lg:top-[66px] land:top-[46px] z-30'
-      }`}
+      className={
+        inline
+          ? `pointer-events-none w-full rounded-lg bg-[#071128]/96 border ${containerBorder} px-2.5 py-1.5 land:px-2 land:py-1`
+          : `pointer-events-none fixed left-1/2 -translate-x-1/2 w-[min(94vw,640px)] rounded-xl bg-[#071128]/96 border ${containerBorder} px-3 py-2 land:px-2 land:py-1 shadow-[0_8px_30px_rgba(2,6,23,0.72)] ${
+              hasModalOverlay
+                ? 'top-2 sm:top-3 land:top-1 z-50'
+                : 'top-[106px] sm:top-[108px] lg:top-[68px] land:top-[46px] z-30'
+            }`
+      }
     >
       <div className="flex items-center justify-between gap-2 mb-1.5 land:mb-0.5">
         <span className="inline-flex items-center gap-1.5 text-[10px] land:text-[9px] font-mono-num font-bold uppercase tracking-widest text-cyan-300">
