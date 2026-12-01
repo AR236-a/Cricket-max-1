@@ -1131,22 +1131,25 @@ export default function App() {
     activeMatchResult,
   ]);
 
-  const handleStartNextInnings = useCallback(() => {
-    soundFx.playClick();
-    clearTimers();
-    setIsAnimatingBall(false);
-    setAiThinking(false);
-    setLastOutcomeBanner(null);
-    setPendingScreenAfterMilestone(null);
-    setMatch((prev) => {
-      if (!prev) return prev;
-      const next = startNextInnings(prev);
-      const style = getBowlingStyle(getActiveInnings(next).bowlerName);
-      setSelectedDeliveryType(style === 'spin' ? 'off_spin' : 'fast');
-      return next;
-    });
-    setScreen('playing');
-  }, [clearTimers]);
+  const handleStartNextInnings = useCallback(
+    (enforceFollowOn?: boolean) => {
+      soundFx.playClick();
+      clearTimers();
+      setIsAnimatingBall(false);
+      setAiThinking(false);
+      setLastOutcomeBanner(null);
+      setPendingScreenAfterMilestone(null);
+      setMatch((prev) => {
+        if (!prev) return prev;
+        const next = startNextInnings(prev, { enforceFollowOn });
+        const style = getBowlingStyle(getActiveInnings(next).bowlerName);
+        setSelectedDeliveryType(style === 'spin' ? 'off_spin' : 'fast');
+        return next;
+      });
+      setScreen('playing');
+    },
+    [clearTimers]
+  );
 
   const handleSelectNextBatter = useCallback((batterIndex: number) => {
     soundFx.playClick();

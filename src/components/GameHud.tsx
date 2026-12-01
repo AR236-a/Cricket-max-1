@@ -128,7 +128,7 @@ interface GameHudProps {
   onChangeCommentaryLanguage: (lang: CommentaryLanguage) => void;
   onChangeStadium?: (stadiumId: StadiumId) => void;
   onTogglePause: () => void;
-  onStartNextInnings: () => void;
+  onStartNextInnings: (enforceFollowOn?: boolean) => void;
   onPlayAgain: () => void;
   onReturnToTournament: () => void;
   onExitToMenu: () => void;
@@ -361,7 +361,11 @@ export const GameHud: React.FC<GameHudProps> = ({
                     isTest ? 'inline' : 'hidden lg:inline'
                   }`}
                 >
-                  {isTest ? `(Inn ${match.inningsNumber})` : `(${active.wickets} wkts)`}
+                  {isTest
+                    ? `(Inn ${match.inningsNumber}${
+                        match.inningsNumber === 3 && match.followOnEnforced ? ' f/o' : ''
+                      })`
+                    : `(${active.wickets} wkts)`}
                 </span>
                 <span
                   data-testid="hud-batting-drs"
@@ -1276,7 +1280,10 @@ export const GameHud: React.FC<GameHudProps> = ({
                 <div className="flex items-center justify-between pb-1.5 border-b border-slate-700/60">
                   <div className="flex items-center gap-2">
                     <TeamBadge team={batTeam} size="sm" />
-                    <span className="text-sm font-semibold text-white">{batTeam.name} (Batting)</span>
+                    <span className="text-sm font-semibold text-white">
+                      {batTeam.name} (Batting
+                      {isTest && match.inningsNumber === 3 && match.followOnEnforced ? ' · f/o' : ''})
+                    </span>
                   </div>
                   <span className="font-mono-num text-sm font-bold text-amber-400">
                     {active.runs}/{active.wickets}
@@ -2015,7 +2022,8 @@ export const GameHud: React.FC<GameHudProps> = ({
                         <TeamBadge team={innTeam} size="sm" />
                         <span className="truncate">
                           {innTeam.name} ({num}
-                          {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn)
+                          {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn
+                          {num === 3 && match.followOnEnforced ? ' · f/o' : ''})
                         </span>
                       </div>
                       <span className="font-mono-num text-amber-300 font-bold whitespace-nowrap shrink-0">
@@ -2290,66 +2298,147 @@ export const GameHud: React.FC<GameHudProps> = ({
       )}
 
       {/* INNINGS BREAK MODAL */}
-      {screen === 'inningsBreak' && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Innings Break"
-          className="pointer-events-auto fixed inset-0 z-30 bg-[#020612]/88 flex items-center justify-center p-4 land:p-2"
-        >
-          <div className="w-full max-w-md land:max-w-lg max-h-[92dvh] overflow-y-auto rounded-xl bg-[#0b1530] border border-amber-400/60 p-7 land:p-4 text-center space-y-5 land:space-y-3">
-            <h2 className="font-display text-4xl land:text-2xl font-bold tracking-wider text-amber-400">
-              {isTest ? `INNINGS ${match.inningsNumber} COMPLETE` : 'INNINGS BREAK'}
-            </h2>
-            <div className="p-4 land:p-3 rounded-lg bg-[#070f24] border border-cyan-500/30 space-y-2.5 land:space-y-1.5">
-              {playedInningsList.map(({ num, inn }) => {
-                const innTeam = getTeamById(inn.battingTeamId);
-                return (
-                  <div
-                    key={num}
-                    className="flex items-center justify-between gap-2 text-sm border-b border-slate-800/70 pb-1.5 last:border-none last:pb-0"
-                  >
-                    <div className="flex items-center gap-2 font-semibold text-white">
-                      <TeamBadge team={innTeam} size="sm" />
-                      <span>
-                        {innTeam.code} ({num}
-                        {num === 1 ? 'st' : num === 2 ? 'nd' : 'rd'})
-                      </span>
-                    </div>
-                    <div className="font-mono-num text-amber-400 font-bold">
-                      {inn.runs}/{inn.wickets}
-                      {inn.declared ? 'd' : ''} ({formatOvers(inn.ballsBowled)} ov)
-                    </div>
-                  </div>
-                );
-              })}
+      {screen === 'inningsBreak' && (() => {
+        const showFollowOnOption =
+          isTest && match.inningsNumber === 2 && Boolean(match.followOnEligible);
+        const enforcingTeam = getTeamById(match.innings1.battingTeamId, teamCtx);
+        const followingTeam = getTeamById(match.innings1.bowlingTeamId, teamCtx);
+        const followOnDeficit =
+          match.followOnDeficit ??
+          Math.max(0, match.innings1.runs - (match.innings2?.runs ?? 0));
+        const userDecidesFollowOn =
+          showFollowOnOption &&
+          (match.followOnDecision === 'pending' ||
+            (match.followOnDecision !== 'enforced' &&
+              match.followOnDecision !== 'declined' &&
+              (match.mode === 'pvp' || match.innings1.battingTeamId === match.homeTeamId)));
+        const aiEnforcedFollowOn =
+          showFollowOnOption && !userDecidesFollowOn && match.followOnDecision === 'enforced';
 
-              <div className="pt-2 border-t border-slate-700/60 text-sm land:text-xs text-cyan-300 font-semibold">
-                {isTest
-                  ? match.inningsNumber === 3 && match.target !== null
-                    ? `${getTeamById(active.bowlingTeamId).name} need ${match.target} runs to win`
-                    : `${testLeadText ?? `Day ${match.currentDay}/5`}`
-                  : match.dlsApplied
-                  ? `${getTeamById(match.innings1.bowlingTeamId).name} need ${match.target ?? match.innings1.runs + 1} runs to win (DLS · ${match.innings2MaxOvers ?? match.totalOvers} ov)`
-                  : `${getTeamById(match.innings1.bowlingTeamId).name} need ${match.innings1.runs + 1} runs to win`}
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Innings Break"
+            data-testid="innings-break-modal"
+            className="pointer-events-auto fixed inset-0 z-30 bg-[#020612]/88 flex items-center justify-center p-4 land:p-2"
+          >
+            <div className="w-full max-w-md land:max-w-lg max-h-[92dvh] overflow-y-auto rounded-xl bg-[#0b1530] border border-amber-400/60 p-7 land:p-4 text-center space-y-5 land:space-y-3">
+              <h2 className="font-display text-4xl land:text-2xl font-bold tracking-wider text-amber-400">
+                {isTest ? `INNINGS ${match.inningsNumber} COMPLETE` : 'INNINGS BREAK'}
+              </h2>
+              <div className="p-4 land:p-3 rounded-lg bg-[#070f24] border border-cyan-500/30 space-y-2.5 land:space-y-1.5">
+                {playedInningsList.map(({ num, inn }) => {
+                  const innTeam = getTeamById(inn.battingTeamId, teamCtx);
+                  return (
+                    <div
+                      key={num}
+                      className="flex items-center justify-between gap-2 text-sm border-b border-slate-800/70 pb-1.5 last:border-none last:pb-0"
+                    >
+                      <div className="flex items-center gap-2 font-semibold text-white">
+                        <TeamBadge team={innTeam} size="sm" />
+                        <span>
+                          {innTeam.code} ({num}
+                          {num === 1 ? 'st' : num === 2 ? 'nd' : 'rd'}
+                          {num === 3 && match.followOnEnforced ? ' · f/o' : ''})
+                        </span>
+                      </div>
+                      <div className="font-mono-num text-amber-400 font-bold">
+                        {inn.runs}/{inn.wickets}
+                        {inn.declared ? 'd' : ''} ({formatOvers(inn.ballsBowled)} ov)
+                      </div>
+                    </div>
+                  );
+                })}
+
+                <div className="pt-2 border-t border-slate-700/60 text-sm land:text-xs text-cyan-300 font-semibold">
+                  {isTest
+                    ? match.inningsNumber === 3 && match.target !== null
+                      ? `${getTeamById(active.bowlingTeamId, teamCtx).name} need ${match.target} runs to win`
+                      : `${testLeadText ?? `Day ${match.currentDay}/5`}`
+                    : match.dlsApplied
+                    ? `${getTeamById(match.innings1.bowlingTeamId, teamCtx).name} need ${match.target ?? match.innings1.runs + 1} runs to win (DLS · ${match.innings2MaxOvers ?? match.totalOvers} ov)`
+                    : `${getTeamById(match.innings1.bowlingTeamId, teamCtx).name} need ${match.innings1.runs + 1} runs to win`}
+                </div>
               </div>
+
+              {showFollowOnOption && (
+                <div
+                  data-testid="follow-on-panel"
+                  className="p-3.5 land:p-2.5 rounded-lg bg-amber-950/35 border border-amber-400/60 space-y-2 text-left"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                      Follow-On Available · Law 14
+                    </span>
+                    <span className="font-mono-num text-[11px] font-bold text-emerald-300">
+                      Lead {followOnDeficit} (≥200)
+                    </span>
+                  </div>
+                  {userDecidesFollowOn ? (
+                    <p className="text-xs text-slate-200 leading-relaxed">
+                      {enforcingTeam.name} lead by <span className="font-bold text-amber-300">{followOnDeficit}</span> runs. As batting-first captain, enforce the follow-on to make {followingTeam.code} bat again or decline to bat 3rd.
+                    </p>
+                  ) : (
+                    <p
+                      data-testid="ai-follow-on-status"
+                      className="text-xs text-slate-200 leading-relaxed"
+                    >
+                      {aiEnforcedFollowOn ? (
+                        <>
+                          <span className="font-bold text-amber-300">{enforcingTeam.name} ENFORCED THE FOLLOW-ON</span> — {followingTeam.name} must bat their 2nd innings straight away.
+                        </>
+                      ) : (
+                        <>
+                          <span className="font-bold text-cyan-300">{enforcingTeam.name} DECLINED THE FOLLOW-ON</span> — {enforcingTeam.name} will bat again to extend their {followOnDeficit}-run lead.
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {showFollowOnOption && userDecidesFollowOn ? (
+                <div className="flex flex-col gap-2.5 land:gap-2">
+                  <button
+                    type="button"
+                    data-testid="enforce-follow-on-btn"
+                    onClick={() => onStartNextInnings(true)}
+                    className="w-full py-3 land:py-2 px-5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg land:text-base font-bold tracking-wider uppercase cursor-pointer"
+                  >
+                    ENFORCE FOLLOW-ON ({followingTeam.code} BAT 3RD) ▶
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="decline-follow-on-btn"
+                    onClick={() => onStartNextInnings(false)}
+                    className="w-full py-2.5 land:py-1.5 px-5 rounded-lg bg-[#101e42] border border-cyan-400/60 hover:border-cyan-300 text-cyan-200 font-display text-base land:text-sm font-bold tracking-wider uppercase cursor-pointer"
+                  >
+                    DECLINE · {enforcingTeam.code} BAT 3RD
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="start-next-innings-btn"
+                  onClick={() =>
+                    onStartNextInnings(showFollowOnOption ? aiEnforcedFollowOn : undefined)
+                  }
+                  className="w-full py-3 land:py-2 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg land:text-base font-bold tracking-wider uppercase cursor-pointer"
+                >
+                  START{' '}
+                  {match.inningsNumber === 1
+                    ? '2ND'
+                    : match.inningsNumber === 2
+                    ? '3RD'
+                    : '4TH'}{' '}
+                  INNINGS ▶
+                </button>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={onStartNextInnings}
-              className="w-full py-3 land:py-2 px-6 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-display text-lg land:text-base font-bold tracking-wider uppercase cursor-pointer"
-            >
-              START{' '}
-              {match.inningsNumber === 1
-                ? '2ND'
-                : match.inningsNumber === 2
-                ? '3RD'
-                : '4TH'}{' '}
-              INNINGS ▶
-            </button>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* WTC TOURNAMENT VICTORY SCREEN (WTC FINALS) */}
       {screen === 'result' && wtcVictorySummary && showWtcVictoryModal && (
@@ -2390,8 +2479,9 @@ export const GameHud: React.FC<GameHudProps> = ({
                   {playedInningsList.map(({ num, inn }) => (
                     <div key={num} className="p-3 land:p-1.5 rounded-lg bg-[#070f24] border border-cyan-500/30">
                       <div className="text-xs land:text-[10px] text-slate-400">
-                        {getTeamById(inn.battingTeamId).code} ({num}
-                        {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn)
+                        {getTeamById(inn.battingTeamId, teamCtx).code} ({num}
+                        {num === 1 ? 'st' : num === 2 ? 'nd' : num === 3 ? 'rd' : 'th'} Inn
+                        {num === 3 && match.followOnEnforced ? ' · f/o' : ''})
                       </div>
                       <div className="font-display font-mono-num text-2xl land:text-lg font-bold text-white leading-tight">
                         {inn.runs}/{inn.wickets}

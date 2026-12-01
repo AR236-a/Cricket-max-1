@@ -1014,6 +1014,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
                 <li>• Pitch Conditions: Hard (bounce/boundaries), Green (seam/swing), Dry (sharp spin)</li>
                 <li>• Weather Shifts: Overcast boosts swing, Windy adds drift, Humid brings dew, Drizzle lowers visibility</li>
                 <li>• Rain & DLS: Select 100%, 75%, 50%, 25%, or 0% rain chance — rain reduces overs & recalculates target via DLS</li>
+                <li>• Test Follow-On (MCC Law 14): Leading by 200+ runs after both 1st innings gives the captain the option to enforce the follow-on</li>
               </ul>
             </section>
 

@@ -542,6 +542,30 @@ export function buildMatchIntroBilingual(params: {
   return { en, hi, hinglish };
 }
 
+export function buildFollowOnCommentaryBilingual(params: {
+  enforced: boolean;
+  enforcingTeamCode: string;
+  followingTeamCode: string;
+  deficit: number;
+  openingPair: string;
+  bowlerName: string;
+}): BilingualCommentary {
+  const { enforced, enforcingTeamCode, followingTeamCode, deficit, openingPair, bowlerName } =
+    params;
+  if (enforced) {
+    return {
+      en: `FOLLOW-ON ENFORCED! Leading by ${deficit} runs, ${enforcingTeamCode} ask ${followingTeamCode} to bat again in the 3rd innings — ${openingPair} face ${bowlerName}.`,
+      hi: `फॉलो-ऑन लागू! ${deficit} रनों की बढ़त के बाद ${enforcingTeamCode} ने ${followingTeamCode} को फिर से बल्लेबाज़ी के लिए बुलाया — ${openingPair} के सामने ${bowlerName}।`,
+      hinglish: `Follow-on laagu! ${deficit} runon ki badhat ke baad ${enforcingTeamCode} ne ${followingTeamCode} ko phir se ballebaazi ke liye bulaaya — ${openingPair} ke saamne ${bowlerName}.`,
+    };
+  }
+  return {
+    en: `FOLLOW-ON DECLINED! Leading by ${deficit} runs, ${enforcingTeamCode} opt to bat their 2nd innings — ${openingPair} walk out against ${bowlerName}.`,
+    hi: `फॉलो-ऑन अस्वीकार! ${deficit} रनों की बढ़त के बावजूद ${enforcingTeamCode} ने खुद बल्लेबाज़ी चुनी — ${openingPair} के सामने ${bowlerName}।`,
+    hinglish: `Follow-on asweekaar! ${deficit} runon ki badhat ke baawajood ${enforcingTeamCode} ne khud ballebaazi chuni — ${openingPair} ke saamne ${bowlerName}.`,
+  };
+}
+
 export function translateEventCommentaryToHindi(enText: string): {
   hi: string;
   hinglish: string;
@@ -549,6 +573,18 @@ export function translateEventCommentaryToHindi(enText: string): {
   if (!enText) return { hi: '', hinglish: '' };
   const lower = enText.toLowerCase();
 
+  if (lower.includes('follow-on enforced')) {
+    return {
+      hi: `फॉलो-ऑन लागू किया गया! विपक्षी टीम फिर से बल्लेबाज़ी करने उतर रही है।`,
+      hinglish: `Follow-on laagu kiya gaya! Vipakshi team phir se ballebaazi karne utar rahi hai.`,
+    };
+  }
+  if (lower.includes('follow-on declined')) {
+    return {
+      hi: `कप्तान ने फॉलो-ऑन नहीं दिया — अपनी दूसरी पारी खेलने का फैसला!`,
+      hinglish: `Kaptaan ne follow-on nahi diya — apni doosri paari khelne ka faisla!`,
+    };
+  }
   if (lower.includes('drs verdict:') && lower.includes('not out')) {
     return {
       hi: `डीआरएस फैसला: बल्लेबाज़ सुरक्षित — नॉट आउट! ${enText.replace(/^DRS VERDICT:\s*/i, '')}`,

@@ -568,6 +568,10 @@ export interface MatchState {
   tossCoinResult: 'heads' | 'tails' | null;
   inningsNumber: 1 | 2 | 3 | 4;
   target: number | null;
+  followOnEligible?: boolean;
+  followOnDeficit?: number;
+  followOnEnforced?: boolean;
+  followOnDecision?: 'pending' | 'enforced' | 'declined';
   innings1: InningsState;
   innings2: InningsState | null;
   innings3: InningsState | null;

@@ -1,5 +1,6 @@
 import {
   buildBilingualDeliveryCommentary,
+  buildFollowOnCommentaryBilingual,
   buildMatchIntroBilingual,
 } from './commentary';
 import {
@@ -415,6 +416,9 @@ export function createInitialMatchState(params: {
     tossCoinResult: params.tossCoinResult ?? 'heads',
     inningsNumber: 1,
     target: null,
+    followOnEligible: false,
+    followOnDeficit: 0,
+    followOnEnforced: false,
     innings1,
     innings2: null,
     innings3: null,
@@ -535,6 +539,66 @@ export function getTestLeadText(state: MatchState): string | null {
   if (diff > 0) return `${batCode} lead by ${diff}`;
   if (diff < 0) return `${batCode} trail by ${Math.abs(diff)}`;
   return `Scores level`;
+}
+
+// MCC Law 14 (The Follow-On): minimum first-innings lead required by scheduled match days
+export const TEST_FOLLOW_ON_LEAD_THRESHOLD = 200;
+
+export function getFollowOnMinimumLead(matchDays: number = 5): number {
+  if (matchDays >= 5) return 200;
+  if (matchDays >= 3) return 150;
+  if (matchDays >= 2) return 100;
+  return 75;
+}
+
+export function evaluateFollowOnEligibility(
+  state: MatchState,
+  scheduledDays: number = 5
+): {
+  eligible: boolean;
+  deficit: number;
+  minimumLead: number;
+  enforcingTeamId: string;
+  followingOnTeamId: string;
+} {
+  const minimumLead = getFollowOnMinimumLead(scheduledDays);
+  const enforcingTeamId = state.innings1.battingTeamId;
+  const followingOnTeamId = state.innings1.bowlingTeamId;
+  if (state.format !== 'test' || state.inningsNumber !== 2 || !state.innings2) {
+    return {
+      eligible: false,
+      deficit: 0,
+      minimumLead,
+      enforcingTeamId,
+      followingOnTeamId,
+    };
+  }
+  const deficit = state.innings1.runs - state.innings2.runs;
+  return {
+    eligible: deficit >= minimumLead,
+    deficit: Math.max(0, deficit),
+    minimumLead,
+    enforcingTeamId,
+    followingOnTeamId,
+  };
+}
+
+export function shouldAiEnforceFollowOn(
+  state: MatchState,
+  rng: () => number = Math.random
+): boolean {
+  const info = evaluateFollowOnEligibility(state);
+  if (!info.eligible) return false;
+  // Day 5 or commanding lead (>= 250): enforce follow-on to push for an innings/time victory
+  if (state.currentDay >= 5 || info.deficit >= 250) {
+    return true;
+  }
+  const inn2Overs = Math.floor((state.innings2?.ballsBowled ?? 0) / 6);
+  // If bowlers just bowled a marathon (> 105 overs) on Days 1-3 with marginal lead (< 240), occasionally rest bowlers
+  if (state.currentDay <= 3 && inn2Overs >= 105 && info.deficit < 240) {
+    return rng() < 0.4;
+  }
+  return rng() < 0.85;
 }
 
 export function getMaxOversPerBowler(format: MatchFormat, totalOvers: number): number | null {
@@ -1122,10 +1186,38 @@ function evaluateTestAfterInningsEnds(state: MatchState): {
   const team1 = getTeamById(team1Id);
   const team2 = getTeamById(team2Id);
 
-  if (state.inningsNumber === 1 || state.inningsNumber === 2) {
-    // Check innings defeat if team2 batted 2nd and trails by >= 200 (or after 3rd innings)
+  if (state.inningsNumber === 1) {
     return {
-      nextState: state,
+      nextState: {
+        ...state,
+        followOnEligible: false,
+        followOnDeficit: 0,
+        followOnDecision: undefined,
+      },
+      enteredInningsBreak: true,
+      matchFinished: false,
+    };
+  }
+
+  if (state.inningsNumber === 2) {
+    const fo = evaluateFollowOnEligibility(state);
+    const userControlsEnforcing =
+      state.mode === 'pvp' || fo.enforcingTeamId === state.homeTeamId;
+    const followOnDecision: MatchState['followOnDecision'] = fo.eligible
+      ? userControlsEnforcing
+        ? 'pending'
+        : shouldAiEnforceFollowOn(state)
+        ? 'enforced'
+        : 'declined'
+      : undefined;
+
+    return {
+      nextState: {
+        ...state,
+        followOnEligible: fo.eligible,
+        followOnDeficit: fo.eligible ? fo.deficit : 0,
+        followOnDecision,
+      },
       enteredInningsBreak: true,
       matchFinished: false,
     };
@@ -1139,6 +1231,7 @@ function evaluateTestAfterInningsEnds(state: MatchState): {
       return {
         nextState: {
           ...state,
+          followOnEligible: false,
           matchComplete: true,
           winnerTeamId: team1Id,
           resultSummary: `${team1.name} won by an innings & ${margin} ${margin === 1 ? 'run' : 'runs'}!`,
@@ -1152,6 +1245,7 @@ function evaluateTestAfterInningsEnds(state: MatchState): {
       return {
         nextState: {
           ...state,
+          followOnEligible: false,
           matchComplete: true,
           winnerTeamId: team2Id,
           resultSummary: `${team2.name} won by an innings & ${margin} ${margin === 1 ? 'run' : 'runs'}!`,
@@ -1169,6 +1263,7 @@ function evaluateTestAfterInningsEnds(state: MatchState): {
     return {
       nextState: {
         ...state,
+        followOnEligible: false,
         target,
       },
       enteredInningsBreak: true,
@@ -2351,7 +2446,10 @@ export function declareTestInnings(state: MatchState): {
   return evaluateTestAfterInningsEnds(updated);
 }
 
-export function startNextInnings(state: MatchState): MatchState {
+export function startNextInnings(
+  state: MatchState,
+  options?: { enforceFollowOn?: boolean }
+): MatchState {
   if (state.format === 'limited') {
     const origOvers = state.originalTotalOvers ?? state.totalOvers;
     const inn2Overs = state.innings2MaxOvers ?? state.totalOvers;
@@ -2413,17 +2511,27 @@ export function startNextInnings(state: MatchState): MatchState {
     };
   }
 
-  // Test Match: Innings 2, 3, or 4
+  // Test Match: Innings 2, 3 (with MCC Law 14 follow-on support), or 4
   const nextInnNum = (state.inningsNumber + 1) as 2 | 3 | 4;
   const prevInn = getActiveInnings(state);
-  // Standard alternating order (1: A, 2: B, 3: A, 4: B)
-  const nextBatId = prevInn.bowlingTeamId;
-  const nextBowlId = prevInn.battingTeamId;
+  const canFollowOn =
+    nextInnNum === 3 && Boolean(state.followOnEligible) && evaluateFollowOnEligibility(state).eligible;
+  const enforceFollowOn =
+    canFollowOn &&
+    (typeof options?.enforceFollowOn === 'boolean'
+      ? options.enforceFollowOn
+      : state.followOnDecision === 'enforced');
+
+  // If follow-on is enforced for 3rd innings, side that batted 2nd bats again!
+  const nextBatId = enforceFollowOn ? prevInn.battingTeamId : prevInn.bowlingTeamId;
+  const nextBowlId = enforceFollowOn ? prevInn.bowlingTeamId : prevInn.battingTeamId;
   const newInn = createInningsState(nextBatId, nextBowlId, {
     format: state.format,
     totalOvers: state.totalOvers,
   });
   const batCode = getTeamById(nextBatId).code;
+  const enforcingCode = getTeamById(state.innings1.battingTeamId).code;
+  const followingCode = getTeamById(state.innings1.bowlingTeamId).code;
   const openingPair = `${newInn.batters[0]?.name ?? 'Opener'} & ${newInn.batters[1]?.name ?? 'Partner'}`;
 
   let target = state.target;
@@ -2434,15 +2542,36 @@ export function startNextInnings(state: MatchState): MatchState {
     target = Math.max(1, otherTotal - chasingPrevTotal + 1);
   }
 
-  const startMsg =
-    nextInnNum === 4 && target !== null
-      ? `4th Innings! ${batCode} need ${target} runs to win. ${openingPair} vs ${newInn.bowlerName}.`
-      : `Innings ${nextInnNum} underway! ${batCode} (${openingPair}) face ${newInn.bowlerName}.`;
+  const foBilingual =
+    nextInnNum === 3 && canFollowOn
+      ? buildFollowOnCommentaryBilingual({
+          enforced: enforceFollowOn,
+          enforcingTeamCode: enforcingCode,
+          followingTeamCode: followingCode,
+          deficit: state.followOnDeficit ?? Math.max(0, state.innings1.runs - (state.innings2?.runs ?? 0)),
+          openingPair,
+          bowlerName: newInn.bowlerName,
+        })
+      : null;
+
+  const startMsg = foBilingual
+    ? foBilingual.en
+    : nextInnNum === 4 && target !== null
+    ? `4th Innings! ${batCode} need ${target} runs to win. ${openingPair} vs ${newInn.bowlerName}.`
+    : `Innings ${nextInnNum} underway! ${batCode} (${openingPair}) face ${newInn.bowlerName}.`;
 
   return {
     ...state,
     inningsNumber: nextInnNum,
     target,
+    followOnEligible: false,
+    followOnEnforced: nextInnNum >= 3 ? (nextInnNum === 3 ? enforceFollowOn : state.followOnEnforced) : false,
+    followOnDecision:
+      nextInnNum === 3 && canFollowOn
+        ? enforceFollowOn
+          ? 'enforced'
+          : 'declined'
+        : state.followOnDecision,
     innings2: nextInnNum === 2 ? newInn : state.innings2,
     innings3: nextInnNum === 3 ? newInn : state.innings3,
     innings4: nextInnNum === 4 ? newInn : state.innings4,
@@ -2458,8 +2587,10 @@ export function startNextInnings(state: MatchState): MatchState {
       {
         id: (state.commentaryLog[0]?.id ?? 0) + 1,
         overBall: '0.0',
-        outcomeSymbol: `${nextInnNum}I`,
+        outcomeSymbol: enforceFollowOn ? 'F/O' : `${nextInnNum}I`,
         text: startMsg,
+        textHi: foBilingual?.hi,
+        textHinglish: foBilingual?.hinglish,
         isWicket: false,
         isBoundary: false,
       },
@@ -2552,25 +2683,39 @@ export function simulateFullMatch(params: {
       state = startTestNewDay(state);
     }
 
-    // Strategic declaration in Test Mode if lead >= 280 in 3rd innings or score >= 400 in 1st
+    // Strategic declaration in Test Mode if active batting team leads >= 280 in 3rd innings or scores >= 380 in 1st
+    const activeBatId = getActiveInnings(state).battingTeamId;
+    const testTotals = state.format === 'test' ? getTeamTestTotals(state) : null;
+    const activeLeadInInn3 = testTotals
+      ? activeBatId === testTotals.team1Id
+        ? testTotals.team1Total - testTotals.team2Total
+        : testTotals.team2Total - testTotals.team1Total
+      : 0;
     if (
       state.format === 'test' &&
       !applied.enteredInningsBreak &&
       !applied.matchFinished &&
       ((state.inningsNumber === 1 && getActiveInnings(state).runs >= 380) ||
-        (state.inningsNumber === 3 &&
-          getTeamTestTotals(state).team1Total - getTeamTestTotals(state).team2Total >= 280))
+        (state.inningsNumber === 3 && activeLeadInInn3 >= 280))
     ) {
       const dec = declareTestInnings(state);
       state = dec.nextState;
       if (dec.enteredInningsBreak && !state.matchComplete) {
-        state = startNextInnings(state);
+        const enforce =
+          state.inningsNumber === 2 && state.followOnEligible
+            ? shouldAiEnforceFollowOn(state, rng)
+            : undefined;
+        state = startNextInnings(state, { enforceFollowOn: enforce });
       }
       continue;
     }
 
     if (applied.enteredInningsBreak && !state.matchComplete) {
-      state = startNextInnings(state);
+      const enforce =
+        state.inningsNumber === 2 && state.followOnEligible
+          ? shouldAiEnforceFollowOn(state, rng)
+          : undefined;
+      state = startNextInnings(state, { enforceFollowOn: enforce });
     }
   }
 
