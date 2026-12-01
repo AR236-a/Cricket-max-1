@@ -7,6 +7,7 @@ import {
   MatchState,
   PitchCondition,
   RainChance,
+  StadiumId,
   StandingRow,
   TestBallMode,
   TournamentFixture,
@@ -270,6 +271,7 @@ export function createTournament(params: {
   userTeamId: string;
   opponentTeamId?: string;
   difficulty: Difficulty;
+  stadiumId?: StadiumId | 'auto';
   pitchCondition?: PitchCondition;
   rainChance?: RainChance;
   oversPerDay?: 30 | 60 | 90;
@@ -281,6 +283,7 @@ export function createTournament(params: {
     userTeamId,
     opponentTeamId,
     difficulty,
+    stadiumId = 'auto',
     pitchCondition = 'hard',
     rainChance = 0,
     oversPerDay = 90,
@@ -332,6 +335,7 @@ export function createTournament(params: {
       type,
       title: 'ICC T20 World Cup',
       format: 'limited',
+      stadiumId,
       pitchCondition,
       rainChance,
       oversPerInningsOrDay: 20,
@@ -364,6 +368,7 @@ export function createTournament(params: {
       type,
       title: 'ICC ODI World Cup',
       format: 'limited',
+      stadiumId,
       pitchCondition,
       rainChance,
       oversPerInningsOrDay: 50,
@@ -405,6 +410,7 @@ export function createTournament(params: {
       type: 'wtc',
       title: 'ICC World Test Championship 2027',
       format: 'test',
+      stadiumId,
       pitchCondition,
       rainChance,
       oversPerInningsOrDay: oversPerDay,
@@ -438,6 +444,7 @@ export function createTournament(params: {
       type,
       title: 'IPL Championship',
       format: 'limited',
+      stadiumId,
       pitchCondition,
       rainChance,
       oversPerInningsOrDay: 20,
@@ -480,6 +487,7 @@ export function createTournament(params: {
       type,
       title: 'The Ashes Cup',
       format: 'test',
+      stadiumId,
       pitchCondition,
       rainChance,
       oversPerInningsOrDay: oversPerDay,
@@ -533,6 +541,7 @@ export function createTournament(params: {
       type: 'test_series',
       title: `${homeTeamObj.code} vs ${awayTeamObj.code} · ${modeLabel} Series`,
       format: 'test',
+      stadiumId,
       pitchCondition,
       rainChance,
       oversPerInningsOrDay: oversPerDay,
@@ -578,6 +587,7 @@ export function createTournament(params: {
     type: 'bgt',
     title: 'Border-Gavaskar Trophy',
     format: 'test',
+    stadiumId,
     pitchCondition,
     rainChance,
     oversPerInningsOrDay: oversPerDay,

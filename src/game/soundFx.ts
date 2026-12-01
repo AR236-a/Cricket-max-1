@@ -1,4 +1,4 @@
-import { CommentaryVoiceCue, selectPreferredEnglishVoice } from './voiceCommentary';
+import { CommentaryVoiceCue, resolveSpeechPayload } from './voiceCommentary';
 
 class SoundFxManager {
   private ctx: AudioContext | null = null;
@@ -213,15 +213,13 @@ class SoundFxManager {
       if (cue.priority === 'high' || synth.speaking || synth.pending) {
         synth.cancel();
       }
-      const utterance = new window.SpeechSynthesisUtterance(cue.speechText);
       const voices = synth.getVoices ? synth.getVoices() : [];
-      const chosen = selectPreferredEnglishVoice(voices);
-      if (chosen) {
-        utterance.voice = chosen;
-        utterance.lang = chosen.lang;
-      } else {
-        utterance.lang = 'en-GB';
+      const payload = resolveSpeechPayload(cue, voices);
+      const utterance = new window.SpeechSynthesisUtterance(payload.text);
+      if (payload.voice) {
+        utterance.voice = payload.voice;
       }
+      utterance.lang = payload.lang;
       utterance.pitch = cue.pitch;
       utterance.rate = cue.rate;
       utterance.volume = cue.volume;

@@ -8,6 +8,7 @@ import {
 } from '../game/cricketEngine';
 import { computeFieldGeometry } from '../game/fieldLayout';
 import { getWeatherBallPhysics, getWeatherPitchPalette } from '../game/dls';
+import { getStadiumById } from '../game/stadiums';
 import {
   BattingHand,
   BowlingSide,
@@ -16,6 +17,7 @@ import {
   DeliveryType,
   MatchFormat,
   PitchCondition,
+  StadiumId,
   Team,
   TestBallMode,
   WeatherCondition,
@@ -35,6 +37,7 @@ interface StadiumCanvasProps {
   isPaused: boolean;
   format?: MatchFormat;
   testBallMode?: TestBallMode;
+  stadiumId?: StadiumId;
   ballsToday?: number;
   oversPerDay?: number;
   pitchCondition?: PitchCondition;
@@ -124,6 +127,7 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
   isPaused,
   format = 'limited',
   testBallMode = 'day',
+  stadiumId = 'lords',
   ballsToday = 0,
   oversPerDay = 90,
   pitchCondition = 'hard',
@@ -149,6 +153,7 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
     isPaused,
     format,
     testBallMode,
+    stadiumId,
     ballsToday,
     oversPerDay,
     pitchCondition,
@@ -165,6 +170,7 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
     isPaused,
     format,
     testBallMode,
+    stadiumId,
     ballsToday,
     oversPerDay,
     pitchCondition,
@@ -205,6 +211,7 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
     isPlaying,
     format,
     testBallMode,
+    stadiumId,
     sessionVisuals.skyTheme,
     pitchCondition,
     weatherCondition,
@@ -325,14 +332,115 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       if (!playing) return;
 
       const { cx, cy, rx, ry, pitchW, pitchH } = measureFieldGeometry(width, height);
+      const stadium = getStadiumById(propsRef.current.stadiumId);
 
-      // Floodlights (lit for Night & Twilight sessions; towers silhouette unlit in Day Tests)
-      const towers = [
-        { x: cx - rx * 0.9, y: cy - ry * 0.85 },
-        { x: cx + rx * 0.9, y: cy - ry * 0.85 },
-        { x: cx - rx * 1.02, y: cy + ry * 0.15 },
-        { x: cx + rx * 1.02, y: cy + ry * 0.15 },
-      ];
+      // Regional Backdrop Horizon Landmarks (Table Mountain, Ocean, Dutch Fort, Gasometers, Stands)
+      if (stadium.standTheme === 'mountain') {
+        bgCtx.fillStyle = isGloomy ? 'rgba(30, 41, 59, 0.72)' : 'rgba(51, 65, 85, 0.58)';
+        bgCtx.beginPath();
+        bgCtx.moveTo(cx - rx * 1.35, cy - ry * 0.7);
+        bgCtx.lineTo(cx - rx * 0.85, cy - ry * 1.18);
+        bgCtx.lineTo(cx + rx * 0.52, cy - ry * 1.18);
+        bgCtx.lineTo(cx + rx * 1.15, cy - ry * 0.78);
+        bgCtx.lineTo(cx + rx * 1.35, cy - ry * 0.65);
+        bgCtx.closePath();
+        bgCtx.fill();
+      } else if (stadium.standTheme === 'coastal' || stadium.standTheme === 'caribbean') {
+        const seaGrad = bgCtx.createLinearGradient(0, Math.max(0, cy - ry * 1.25), 0, cy);
+        seaGrad.addColorStop(0, 'rgba(14, 116, 144, 0.42)');
+        seaGrad.addColorStop(1, 'rgba(6, 78, 59, 0)');
+        bgCtx.fillStyle = seaGrad;
+        bgCtx.fillRect(0, Math.max(0, cy - ry * 1.25), width, ry * 0.9);
+      } else if (stadium.standTheme === 'fort') {
+        bgCtx.fillStyle = 'rgba(120, 53, 15, 0.55)';
+        bgCtx.fillRect(cx - rx * 1.16, cy - ry * 1.08, rx * 0.65, 20);
+        bgCtx.fillStyle = 'rgba(217, 119, 6, 0.55)';
+        for (let b = 0; b < 5; b++) {
+          bgCtx.fillRect(cx - rx * 1.14 + b * (rx * 0.13), cy - ry * 1.13, 8, 8);
+        }
+        bgCtx.fillStyle = 'rgba(14, 165, 233, 0.25)';
+        bgCtx.fillRect(cx + rx * 0.4, Math.max(0, cy - ry * 1.2), width * 0.45, ry * 0.6);
+      } else if (stadium.standTheme === 'gasometer') {
+        bgCtx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
+        bgCtx.lineWidth = 1.6;
+        [-0.72, -0.46].forEach((offset) => {
+          const gx = cx + rx * offset;
+          const gy = cy - ry * 1.04;
+          bgCtx.beginPath();
+          bgCtx.ellipse(gx, gy, 16, 12, 0, Math.PI, 0);
+          bgCtx.stroke();
+          bgCtx.strokeRect(gx - 16, gy, 32, 16);
+        });
+      }
+
+      // Outer Stadium Seating Bowl & Stand Roof Ring
+      bgCtx.save();
+      bgCtx.fillStyle = stadium.standTheme === 'grass_bank' ? 'rgba(22, 101, 52, 0.65)' : `${stadium.standColorPrimary}cc`;
+      bgCtx.beginPath();
+      bgCtx.ellipse(cx, cy, rx * 1.12, ry * 1.12, 0, 0, Math.PI * 2);
+      bgCtx.fill();
+
+      bgCtx.strokeStyle = stadium.standColorSecondary;
+      bgCtx.globalAlpha = stadium.standTheme === 'led_bowl' || stadium.standTheme === 'desert_ring' ? 0.68 : 0.35;
+      bgCtx.lineWidth = stadium.standTheme === 'led_bowl' || stadium.standTheme === 'desert_ring' ? 4.5 : 2.5;
+      bgCtx.beginPath();
+      bgCtx.ellipse(cx, cy, rx * 1.10, ry * 1.10, 0, 0, Math.PI * 2);
+      bgCtx.stroke();
+
+      if (stadium.standTheme === 'twin_tiers' || stadium.standTheme === 'colosseum' || stadium.standTheme === 'bullring') {
+        bgCtx.globalAlpha = 0.28;
+        bgCtx.strokeStyle = stadium.standColorSecondary;
+        bgCtx.lineWidth = 1.5;
+        bgCtx.beginPath();
+        bgCtx.ellipse(cx, cy, rx * 1.04, ry * 1.04, 0, 0, Math.PI * 2);
+        bgCtx.stroke();
+      }
+      bgCtx.restore();
+
+      // Architectural Pavilion / Colonnade / Heritage Stand at North End
+      if (stadium.standTheme === 'pavilion') {
+        bgCtx.fillStyle = '#7c2d12';
+        bgCtx.fillRect(cx - rx * 0.32, cy - ry * 1.15, rx * 0.64, 14);
+        bgCtx.fillStyle = '#fef3c7';
+        bgCtx.fillRect(cx - rx * 0.34, cy - ry * 1.18, rx * 0.68, 4);
+        // Iconic Media Centre pod at bottom-right
+        bgCtx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        bgCtx.beginPath();
+        bgCtx.ellipse(cx + rx * 0.56, cy + ry * 1.07, 16, 6, -0.25, 0, Math.PI * 2);
+        bgCtx.fill();
+      } else if (stadium.standTheme === 'mughal_arch') {
+        bgCtx.fillStyle = '#b45309';
+        bgCtx.fillRect(cx - rx * 0.38, cy - ry * 1.14, rx * 0.76, 12);
+        bgCtx.fillStyle = '#fde68a';
+        for (let a = -3; a <= 3; a++) {
+          bgCtx.beginPath();
+          bgCtx.arc(cx + a * (rx * 0.095), cy - ry * 1.06, 4.5, Math.PI, 0);
+          bgCtx.fill();
+        }
+      } else if (stadium.standTheme === 'heritage_stand') {
+        bgCtx.fillStyle = '#e2e8f0';
+        bgCtx.fillRect(cx - rx * 0.3, cy - ry * 1.15, rx * 0.6, 10);
+        bgCtx.fillStyle = '#0e7490';
+        bgCtx.fillRect(cx - rx * 0.32, cy - ry * 1.18, rx * 0.64, 4);
+      }
+
+      // Floodlights (lit for Night & Twilight sessions; MCG uses 6 towers, others 4)
+      const towers =
+        stadium.standTheme === 'colosseum'
+          ? [
+              { x: cx - rx * 0.92, y: cy - ry * 0.86 },
+              { x: cx + rx * 0.92, y: cy - ry * 0.86 },
+              { x: cx - rx * 1.08, y: cy },
+              { x: cx + rx * 1.08, y: cy },
+              { x: cx - rx * 0.9, y: cy + ry * 0.82 },
+              { x: cx + rx * 0.9, y: cy + ry * 0.82 },
+            ]
+          : [
+              { x: cx - rx * 0.9, y: cy - ry * 0.85 },
+              { x: cx + rx * 0.9, y: cy - ry * 0.85 },
+              { x: cx - rx * 1.02, y: cy + ry * 0.15 },
+              { x: cx + rx * 1.02, y: cy + ry * 0.15 },
+            ];
       towers.forEach((tw) => {
         bgCtx.strokeStyle = visuals.floodlightsOn
           ? 'rgba(203, 213, 225, 0.65)'
@@ -365,12 +473,18 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
 
       const pitchMode = propsRef.current.pitchCondition;
       const pitchPalette = getWeatherPitchPalette(pitchMode, weatherMode, rainDelay);
+      const useStadiumTurf = weatherMode === 'clear' && !rainDelay;
 
-      // Concentric emerald turf rings (darkened in overcast / damp rain conditions)
+      // Concentric emerald turf rings (reflecting stadium turf tint + weather)
       for (let r = 6; r >= 1; r--) {
         const frac = r / 6;
-        bgCtx.fillStyle =
-          r % 2 === 0 ? pitchPalette.outfieldEvenColor : pitchPalette.outfieldOddColor;
+        bgCtx.fillStyle = useStadiumTurf
+          ? r % 2 === 0
+            ? stadium.turfTintEven
+            : stadium.turfTintOdd
+          : r % 2 === 0
+          ? pitchPalette.outfieldEvenColor
+          : pitchPalette.outfieldOddColor;
         bgCtx.beginPath();
         bgCtx.ellipse(cx, cy, rx * frac, ry * frac, 0, 0, Math.PI * 2);
         bgCtx.fill();
@@ -393,11 +507,17 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
       }
 
       // Boundary rope
-      bgCtx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
+      bgCtx.strokeStyle = stadium.standTheme === 'grass_bank' ? 'rgba(255, 255, 255, 0.92)' : 'rgba(255, 255, 255, 0.78)';
       bgCtx.lineWidth = 2;
       bgCtx.beginPath();
       bgCtx.ellipse(cx, cy, rx * 0.96, ry * 0.96, 0, 0, Math.PI * 2);
       bgCtx.stroke();
+
+      // Subtle northern sightscreen behind bowler's arm
+      bgCtx.fillStyle = propsRef.current.format === 'test' && (propsRef.current.testBallMode ?? 'day') === 'day'
+        ? 'rgba(248, 250, 252, 0.82)'
+        : 'rgba(15, 23, 42, 0.78)';
+      bgCtx.fillRect(cx - Math.min(28, rx * 0.2), cy - ry * 0.98 - 3, Math.min(56, rx * 0.4), 5);
 
       // 30-yard circle
       bgCtx.save();

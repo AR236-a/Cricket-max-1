@@ -7,6 +7,13 @@ import {
 } from '../game/cricketEngine';
 import { getTeamById, getTeamsByLeague } from '../game/teams';
 import {
+  filterStadiumsByRegion,
+  getStadiumById,
+  getStadiumPitchLabel,
+  STADIUM_REGION_LABELS,
+} from '../game/stadiums';
+import {
+  CommentaryLanguage,
   Difficulty,
   GameMode,
   LeagueId,
@@ -14,6 +21,8 @@ import {
   PitchCondition,
   RainChance,
   ScreenId,
+  StadiumId,
+  StadiumRegion,
   TestBallMode,
 } from '../game/types';
 import { TeamBadge } from './TeamBadge';
@@ -24,6 +33,9 @@ import {
   ClipboardList,
   CloudRain,
   Coins,
+  Globe2,
+  Languages,
+  MapPin,
   Moon,
   Play,
   RotateCcw,
@@ -43,6 +55,8 @@ interface MenuFlowProps {
   testBallMode: TestBallMode;
   pitchCondition: PitchCondition;
   rainChance: RainChance;
+  stadiumId: StadiumId;
+  commentaryLanguage: CommentaryLanguage;
   difficulty: Difficulty;
   homeTeamId: string | null;
   awayTeamId: string | null;
@@ -60,6 +74,8 @@ interface MenuFlowProps {
   onSelectTestBallMode: (mode: TestBallMode) => void;
   onSelectPitch: (pitch: PitchCondition) => void;
   onSelectRainChance: (rainChance: RainChance) => void;
+  onSelectStadium: (stadiumId: StadiumId) => void;
+  onSelectCommentaryLanguage: (language: CommentaryLanguage) => void;
   onSelectDifficulty: (diff: Difficulty) => void;
   onSelectTeam: (teamId: string) => void;
   onClearTeamSlot: (slot: 'home' | 'away') => void;
@@ -78,6 +94,8 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
   testBallMode,
   pitchCondition,
   rainChance,
+  stadiumId,
+  commentaryLanguage,
   homeTeamId,
   awayTeamId,
   tossFlipping,
@@ -92,6 +110,8 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
   onSelectTestBallMode,
   onSelectPitch,
   onSelectRainChance,
+  onSelectStadium,
+  onSelectCommentaryLanguage,
   onSelectDifficulty,
   onSelectTeam,
   onClearTeamSlot,
@@ -105,6 +125,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
   const [league, setLeague] = useState<LeagueId>('international');
   const [showSquads, setShowSquads] = useState(false);
   const [rosterFormat, setRosterFormat] = useState<'t20' | 'odi' | 'test'>('t20');
+  const [stadiumRegion, setStadiumRegion] = useState<StadiumRegion>('all');
 
   if (
     screen === 'playing' ||
@@ -560,17 +581,124 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
         </main>
       )}
 
-      {/* SELECT OVERS / OVERS PER DAY & PITCH CONDITION */}
+      {/* SELECT OVERS / STADIUM / COMMENTARY / PITCH CONDITION */}
       {screen === 'overs' && (
-        <main className="flex flex-col items-center w-full max-w-2xl land:my-auto land:pb-2">
+        <main className="flex flex-col items-center w-full max-w-2xl pb-4 land:my-auto land:pb-2">
           <h2 className="font-display text-4xl sm:text-5xl land:text-3xl font-bold tracking-wider text-amber-400 mb-2 land:mb-1 text-center">
             {format === 'test' ? 'SELECT OVERS PER DAY' : 'SELECT OVERS'}
           </h2>
-          <p className="text-xs text-cyan-300 mb-5 land:mb-2.5 tracking-wide text-center">
+          <p className="text-xs text-cyan-300 mb-4 land:mb-2 tracking-wide text-center">
             {format === 'test'
-              ? '5-Day Test Match · 4 Innings · Unlimited Overs per Innings'
-              : 'Choose Pitch Condition & Limited-Overs Length'}
+              ? '5-Day Test Match · 4 Innings · World Venue & Commentary Language'
+              : 'Choose World Stadium, Commentary Language, Pitch & Overs'}
           </p>
+
+          {/* World Stadium Selector */}
+          <div
+            data-testid="world-stadium-selector"
+            className="w-full max-w-xl mb-4 land:mb-2 rounded-xl bg-[#081024]/95 border border-cyan-500/35 p-3 land:p-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2 land:mb-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[0.18em] text-slate-200 uppercase">
+                <Globe2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                World Stadium
+              </span>
+              <span className="inline-flex items-center gap-1 text-[11px] font-mono-num text-amber-300 font-semibold">
+                <MapPin className="w-3 h-3 shrink-0" aria-hidden="true" />
+                {getStadiumById(stadiumId).name} ({getStadiumById(stadiumId).country})
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 overflow-x-auto pb-1.5 mb-2">
+              {STADIUM_REGION_LABELS.map((reg) => {
+                const active = stadiumRegion === reg.id;
+                return (
+                  <button
+                    key={reg.id}
+                    type="button"
+                    data-testid={`stadium-region-${reg.id}`}
+                    onClick={() => setStadiumRegion(reg.id)}
+                    className={`px-2.5 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider whitespace-nowrap shrink-0 cursor-pointer border transition-colors ${
+                      active
+                        ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                        : 'bg-[#0b1530] text-slate-300 border-cyan-500/25 hover:border-cyan-300'
+                    }`}
+                  >
+                    {reg.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[176px] land:max-h-[120px] overflow-y-auto pr-0.5">
+              {filterStadiumsByRegion(stadiumRegion).map((st) => {
+                const selected = stadiumId === st.id;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    data-testid={`stadium-option-${st.id}`}
+                    aria-pressed={selected}
+                    onClick={() => onSelectStadium(st.id)}
+                    className={`flex flex-col items-start text-left px-2.5 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                      selected
+                        ? 'bg-amber-950/60 border-amber-400 text-white'
+                        : 'bg-[#0b1530]/95 border-cyan-500/25 hover:border-cyan-300 text-slate-200'
+                    }`}
+                  >
+                    <div className="w-full flex items-center justify-between gap-1.5">
+                      <span className="text-xs font-bold truncate">{st.name}</span>
+                      <span className="text-[9.5px] font-mono-num text-cyan-300 shrink-0">
+                        {st.city}, {st.country}
+                      </span>
+                    </div>
+                    <div className="w-full flex items-center justify-between gap-1 text-[10px] text-slate-300/90 mt-0.5">
+                      <span className="truncate">{st.signatureTrait}</span>
+                      <span className="text-[9px] font-mono-num text-amber-300/90 shrink-0">
+                        {getStadiumPitchLabel(st.recommendedPitch)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Commentary Language Selector (English / Hindi) */}
+          <div className="w-full max-w-xl mb-4 land:mb-2">
+            <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold tracking-[0.2em] text-slate-300 uppercase mb-2 land:mb-1 text-center">
+              <Languages className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+              <span>Commentary Language (Live Text &amp; Audio)</span>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 land:gap-2">
+              <button
+                type="button"
+                data-testid="menu-commentary-lang-en"
+                aria-pressed={commentaryLanguage === 'en'}
+                onClick={() => onSelectCommentaryLanguage('en')}
+                className={`py-2 land:py-1 px-3 rounded-lg border text-xs font-bold tracking-wider uppercase transition-colors cursor-pointer ${
+                  commentaryLanguage === 'en'
+                    ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                    : 'bg-[#0b1530]/95 border-cyan-500/35 text-slate-200 hover:border-cyan-300'
+                }`}
+              >
+                English Commentary
+              </button>
+              <button
+                type="button"
+                data-testid="menu-commentary-lang-hi"
+                aria-pressed={commentaryLanguage === 'hi'}
+                onClick={() => onSelectCommentaryLanguage('hi')}
+                className={`py-2 land:py-1 px-3 rounded-lg border text-xs font-bold tracking-wider transition-colors cursor-pointer ${
+                  commentaryLanguage === 'hi'
+                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                    : 'bg-[#0b1530]/95 border-cyan-500/35 text-slate-200 hover:border-cyan-300'
+                }`}
+              >
+                हिन्दी कमेंट्री (Hindi)
+              </button>
+            </div>
+          </div>
 
           {/* Pitch Condition Selector */}
           <div className="w-full max-w-xl mb-5 land:mb-2">

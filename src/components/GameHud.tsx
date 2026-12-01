@@ -30,10 +30,13 @@ import {
   computeWtcSquadVictorySummary,
   isWtcFinalVictoryContext,
 } from '../game/awards';
+import { getCommentaryEntryText } from '../game/commentary';
 import { getDrsAllowance, getDrsDecisionPathState } from '../game/drs';
+import { getStadiumById, WORLD_STADIUMS } from '../game/stadiums';
 import { getBattingHand, getBowlingStyle, getTeamById } from '../game/teams';
 import {
   BowlingSide,
+  CommentaryLanguage,
   DeliveryLength,
   DeliveryResolution,
   DeliveryType,
@@ -41,6 +44,7 @@ import {
   MatchState,
   ScreenId,
   ShotType,
+  StadiumId,
   TournamentState,
   WeatherCondition,
 } from '../game/types';
@@ -61,7 +65,9 @@ import {
   Droplets,
   Flag,
   Flame,
+  Globe2,
   Home,
+  Languages,
   Lock,
   Mic,
   MicOff,
@@ -87,6 +93,7 @@ interface GameHudProps {
   muted: boolean;
   voiceCommentaryEnabled: boolean;
   isSpeakingCommentary: boolean;
+  commentaryLanguage: CommentaryLanguage;
   selectedDeliveryType: DeliveryType;
   selectedDeliveryLength: DeliveryLength;
   selectedPaceSpeedKph: number;
@@ -118,6 +125,8 @@ interface GameHudProps {
   onToggleMute: () => void;
   onToggleVoiceCommentary: () => void;
   onSpeakLatestCommentary: () => void;
+  onChangeCommentaryLanguage: (lang: CommentaryLanguage) => void;
+  onChangeStadium?: (stadiumId: StadiumId) => void;
   onTogglePause: () => void;
   onStartNextInnings: () => void;
   onPlayAgain: () => void;
@@ -155,6 +164,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   muted,
   voiceCommentaryEnabled,
   isSpeakingCommentary,
+  commentaryLanguage,
   selectedDeliveryType,
   selectedDeliveryLength,
   selectedPaceSpeedKph,
@@ -186,6 +196,8 @@ export const GameHud: React.FC<GameHudProps> = ({
   onToggleMute,
   onToggleVoiceCommentary,
   onSpeakLatestCommentary,
+  onChangeCommentaryLanguage,
+  onChangeStadium,
   onTogglePause,
   onStartNextInnings,
   onPlayAgain,
@@ -784,30 +796,74 @@ export const GameHud: React.FC<GameHudProps> = ({
               >
                 {entry.outcomeSymbol}
               </span>
-              <span className="flex-1 land:truncate">{entry.text}</span>
+              <span className="flex-1 land:truncate">
+                {getCommentaryEntryText(entry, commentaryLanguage)}
+              </span>
               {idx === 0 && (
-                <button
-                  type="button"
-                  tabIndex={-1}
-                  data-testid="replay-commentary-btn"
-                  aria-label="Speak latest commentary"
-                  title={muted ? 'Unmute audio to hear commentary' : 'Speak latest commentary'}
-                  disabled={muted}
-                  onClick={(e) => {
-                    e.currentTarget.blur();
-                    onSpeakLatestCommentary();
-                  }}
-                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono-num font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-40 ${
-                    isSpeakingCommentary
-                      ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
-                      : voiceCommentaryEnabled && !muted
-                      ? 'bg-[#0e1f45] border-cyan-500/40 hover:border-cyan-300 text-cyan-300'
-                      : 'bg-[#0b1530] border-slate-700 text-slate-400'
-                  }`}
-                >
-                  <Radio className={`w-2.5 h-2.5 ${isSpeakingCommentary ? 'animate-pulse' : ''}`} aria-hidden="true" />
-                  <span className="hidden sm:inline">{isSpeakingCommentary ? 'On Air' : 'Call'}</span>
-                </button>
+                <div className="inline-flex items-center gap-1 shrink-0">
+                  <div
+                    data-testid="hud-commentary-lang-toggle"
+                    className="inline-flex items-center rounded border border-cyan-500/35 bg-[#060f24] p-0.5"
+                    aria-label="Commentary language"
+                  >
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-testid="hud-lang-en"
+                      aria-pressed={commentaryLanguage === 'en'}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onChangeCommentaryLanguage('en');
+                      }}
+                      className={`px-1 py-0.5 rounded text-[8.5px] font-mono-num font-bold leading-none cursor-pointer whitespace-nowrap ${
+                        commentaryLanguage === 'en'
+                          ? 'bg-cyan-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      data-testid="hud-lang-hi"
+                      aria-pressed={commentaryLanguage === 'hi'}
+                      onClick={(e) => {
+                        e.currentTarget.blur();
+                        onChangeCommentaryLanguage('hi');
+                      }}
+                      className={`px-1 py-0.5 rounded text-[8.5px] font-bold leading-none cursor-pointer whitespace-nowrap ${
+                        commentaryLanguage === 'hi'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      हिं
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    tabIndex={-1}
+                    data-testid="replay-commentary-btn"
+                    aria-label="Speak latest commentary"
+                    title={muted ? 'Unmute audio to hear commentary' : 'Speak latest commentary'}
+                    disabled={muted}
+                    onClick={(e) => {
+                      e.currentTarget.blur();
+                      onSpeakLatestCommentary();
+                    }}
+                    className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono-num font-bold uppercase tracking-wider shrink-0 cursor-pointer disabled:opacity-40 whitespace-nowrap ${
+                      isSpeakingCommentary
+                        ? 'bg-emerald-500/25 border-emerald-400 text-emerald-300'
+                        : voiceCommentaryEnabled && !muted
+                        ? 'bg-[#0e1f45] border-cyan-500/40 hover:border-cyan-300 text-cyan-300'
+                        : 'bg-[#0b1530] border-slate-700 text-slate-400'
+                    }`}
+                  >
+                    <Radio className={`w-2.5 h-2.5 ${isSpeakingCommentary ? 'animate-pulse' : ''}`} aria-hidden="true" />
+                    <span className="hidden sm:inline">{isSpeakingCommentary ? 'On Air' : 'Call'}</span>
+                  </button>
+                </div>
               )}
             </div>
           ))}
@@ -2136,7 +2192,71 @@ export const GameHud: React.FC<GameHudProps> = ({
             <p className="text-xs font-mono-num text-slate-300">
               {batTeam.code} {active.runs}/{active.wickets} ({formatOvers(active.ballsBowled)}
               {isTest ? ` ov · Day ${match.currentDay}/5` : ` / ${match.totalOvers} ov`})
+              {' · '}
+              {getStadiumById(match.stadiumId).shortName}
             </p>
+
+            {/* Stadium & Commentary Settings in Pause Modal */}
+            <div className="p-3 rounded-lg bg-[#070f24] border border-cyan-500/30 space-y-2.5 text-left">
+              {onChangeStadium && (
+                <div>
+                  <label
+                    htmlFor="pause-stadium-select"
+                    className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1"
+                  >
+                    <Globe2 className="w-3 h-3 text-amber-400" aria-hidden="true" />
+                    World Stadium
+                  </label>
+                  <select
+                    id="pause-stadium-select"
+                    data-testid="pause-stadium-select"
+                    value={match.stadiumId ?? 'lords'}
+                    onChange={(e) => onChangeStadium(e.target.value as StadiumId)}
+                    className="w-full px-2.5 py-1.5 rounded-md bg-[#0b1530] border border-cyan-500/35 text-xs font-semibold text-white cursor-pointer"
+                  >
+                    {WORLD_STADIUMS.map((st) => (
+                      <option key={st.id} value={st.id}>
+                        {st.name} ({st.country})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-cyan-300 mb-1">
+                  <Languages className="w-3 h-3 text-amber-300" aria-hidden="true" />
+                  Commentary Language
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    data-testid="pause-lang-en"
+                    onClick={() => onChangeCommentaryLanguage('en')}
+                    className={`py-1.5 px-2 rounded border text-xs font-bold uppercase cursor-pointer ${
+                      commentaryLanguage === 'en'
+                        ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                        : 'bg-[#0b1530] border-cyan-500/30 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    English
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="pause-lang-hi"
+                    onClick={() => onChangeCommentaryLanguage('hi')}
+                    className={`py-1.5 px-2 rounded border text-xs font-bold cursor-pointer ${
+                      commentaryLanguage === 'hi'
+                        ? 'bg-amber-400 text-slate-950 border-amber-300'
+                        : 'bg-[#0b1530] border-cyan-500/30 text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    हिन्दी (Hindi)
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-col gap-2.5 land:gap-2">
               <button
                 type="button"

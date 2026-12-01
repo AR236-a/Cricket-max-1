@@ -35,6 +35,7 @@ import {
   startNextInnings,
   startTestNewDay,
 } from './game/cricketEngine';
+import { translateEventCommentaryToHindi } from './game/commentary';
 import { DRS_TIME_LIMIT_SEC } from './game/drs';
 import {
   clearSavedMatchSession,
@@ -43,10 +44,17 @@ import {
   saveMatchSession,
 } from './game/matchStorage';
 import { soundFx } from './game/soundFx';
+import {
+  loadSavedStadiumId,
+  resolveStadiumFromVenue,
+  saveSelectedStadiumId,
+} from './game/stadiums';
 import { getBattingHand, getBowlingStyle, getTeamById } from './game/teams';
 import {
   buildCommentaryCue,
+  loadCommentaryLanguage,
   loadVoiceCommentaryEnabled,
+  saveCommentaryLanguage,
   saveVoiceCommentaryEnabled,
   shouldSpeakCommentaryEntry,
 } from './game/voiceCommentary';
@@ -60,6 +68,7 @@ import {
 } from './game/tournaments';
 import {
   BowlingSide,
+  CommentaryLanguage,
   DeliveryLength,
   DeliveryResolution,
   DeliveryType,
@@ -71,6 +80,7 @@ import {
   RainChance,
   ScreenId,
   ShotType,
+  StadiumId,
   TestBallMode,
   TournamentFixture,
   TournamentPlayerStat,
@@ -174,6 +184,16 @@ export default function App() {
       ? initialSavedSession.match.testBallMode
       : 'day'
   );
+  const [stadiumId, setStadiumId] = useState<StadiumId>(() =>
+    autostart
+      ? 'lords'
+      : shouldAutoResume && initialSavedSession?.match.stadiumId
+      ? initialSavedSession.match.stadiumId
+      : loadSavedStadiumId()
+  );
+  const [commentaryLanguage, setCommentaryLanguage] = useState<CommentaryLanguage>(() =>
+    loadCommentaryLanguage()
+  );
 
   // Tournament & Series state (hydrated from localStorage)
   const [tournament, setTournament] = useState<TournamentState | null>(() =>
@@ -210,6 +230,7 @@ export default function App() {
           awayTeamId: 'aus',
           totalOvers: 5,
           homeBatsFirst: true,
+          stadiumId: 'lords',
         })
       : shouldAutoResume && initialSavedSession
       ? initialSavedSession.match
@@ -395,6 +416,26 @@ export default function App() {
     setRainChance(chosenRain);
   }, []);
 
+  const handleSelectStadium = useCallback((chosenStadium: StadiumId) => {
+    soundFx.playClick();
+    setStadiumId(chosenStadium);
+    saveSelectedStadiumId(chosenStadium);
+  }, []);
+
+  const handleChangeActiveMatchStadium = useCallback((chosenStadium: StadiumId) => {
+    soundFx.playClick();
+    setStadiumId(chosenStadium);
+    saveSelectedStadiumId(chosenStadium);
+    setMatch((prev) => (prev ? { ...prev, stadiumId: chosenStadium } : prev));
+  }, []);
+
+  const handleChangeCommentaryLanguage = useCallback((lang: CommentaryLanguage) => {
+    soundFx.playClick();
+    soundFx.stopCommentary();
+    setCommentaryLanguage(lang);
+    saveCommentaryLanguage(lang);
+  }, []);
+
   const handleSelectDifficulty = useCallback((chosenDiff: Difficulty) => {
     soundFx.playClick();
     setDifficulty(chosenDiff);
@@ -482,6 +523,7 @@ export default function App() {
         format,
         pitchCondition,
         rainChance,
+        stadiumId,
         testBallMode: format === 'test' ? testBallMode : undefined,
         difficulty,
         homeTeamId,
@@ -509,6 +551,7 @@ export default function App() {
       format,
       pitchCondition,
       rainChance,
+      stadiumId,
       testBallMode,
       difficulty,
       totalOvers,
@@ -562,6 +605,9 @@ export default function App() {
         if (!soundFx.muted && soundFx.commentaryEnabled) {
           const cue = buildCommentaryCue({
             text: resolution.commentary,
+            textHi: resolution.commentaryHi,
+            textHinglish: resolution.commentaryHinglish,
+            language: commentaryLanguage,
             isWicket: resolution.isWicket,
             isBoundary: resolution.isBoundaryFour || resolution.isBoundarySix,
             outcomeSymbol: resolution.ballSymbol,
@@ -579,7 +625,7 @@ export default function App() {
 
       timersRef.current.push(contactTimer, voiceTimer, bannerClear);
     },
-    [match?.weatherCondition, match?.pendingDlsPopup]
+    [match?.weatherCondition, match?.pendingDlsPopup, commentaryLanguage]
   );
 
   const handlePostDeliveryTransitions = useCallback(
@@ -937,9 +983,13 @@ export default function App() {
         soundFx.stopCommentary();
       } else if (!soundFx.muted && match?.commentaryLog[0]) {
         const latest = match.commentaryLog[0];
+        const fallbackTranslated = latest.textHi ? null : translateEventCommentaryToHindi(latest.text);
         soundFx.speakCommentary(
           buildCommentaryCue({
             text: latest.text,
+            textHi: latest.textHi ?? fallbackTranslated?.hi,
+            textHinglish: latest.textHinglish ?? fallbackTranslated?.hinglish,
+            language: commentaryLanguage,
             isWicket: latest.isWicket,
             isBoundary: latest.isBoundary,
             outcomeSymbol: latest.outcomeSymbol,
@@ -949,21 +999,25 @@ export default function App() {
       }
       return next;
     });
-  }, [match?.commentaryLog]);
+  }, [match?.commentaryLog, commentaryLanguage]);
 
   const handleSpeakLatestCommentary = useCallback(() => {
     const latest = match?.commentaryLog[0];
     if (!latest || muted) return;
+    const fallbackTranslated = latest.textHi ? null : translateEventCommentaryToHindi(latest.text);
     soundFx.speakCommentary(
       buildCommentaryCue({
         text: latest.text,
+        textHi: latest.textHi ?? fallbackTranslated?.hi,
+        textHinglish: latest.textHinglish ?? fallbackTranslated?.hinglish,
+        language: commentaryLanguage,
         isWicket: latest.isWicket,
         isBoundary: latest.isBoundary,
         outcomeSymbol: latest.outcomeSymbol,
       }),
       { force: true }
     );
-  }, [match?.commentaryLog, muted]);
+  }, [match?.commentaryLog, muted, commentaryLanguage]);
 
   const handleTogglePause = useCallback(() => {
     soundFx.playClick();
@@ -1002,6 +1056,9 @@ export default function App() {
         soundFx.speakCommentary(
           buildCommentaryCue({
             text: `${activeMilestone.title} ${activeMilestone.playerName}, ${activeMilestone.subtitle}`,
+            textHi: `${activeMilestone.playerName} ने शानदार उपलब्धि हासिल की! ${activeMilestone.title}, ${activeMilestone.subtitle}`,
+            textHinglish: `${activeMilestone.playerName} ne shaandaar uplabdhi haasil ki! ${activeMilestone.title}.`,
+            language: commentaryLanguage,
             eventKind: 'milestone',
           })
         );
@@ -1012,9 +1069,13 @@ export default function App() {
     if (activeMatchResult) {
       if (lastSpokenResultRef.current !== activeMatchResult) {
         lastSpokenResultRef.current = activeMatchResult;
+        const tr = translateEventCommentaryToHindi(activeMatchResult);
         soundFx.speakCommentary(
           buildCommentaryCue({
             text: `Match complete! ${activeMatchResult}`,
+            textHi: tr.hi,
+            textHinglish: tr.hinglish,
+            language: commentaryLanguage,
             eventKind: 'result',
           })
         );
@@ -1043,9 +1104,15 @@ export default function App() {
         })
       ) {
         lastSpokenLogIdRef.current = latestLogEntry.id;
+        const fallbackTranslated = latestLogEntry.textHi
+          ? null
+          : translateEventCommentaryToHindi(latestLogEntry.text);
         soundFx.speakCommentary(
           buildCommentaryCue({
             text: latestLogEntry.text,
+            textHi: latestLogEntry.textHi ?? fallbackTranslated?.hi,
+            textHinglish: latestLogEntry.textHinglish ?? fallbackTranslated?.hinglish,
+            language: commentaryLanguage,
             isWicket: latestLogEntry.isWicket,
             isBoundary: latestLogEntry.isBoundary,
             outcomeSymbol: latestLogEntry.outcomeSymbol,
@@ -1056,6 +1123,7 @@ export default function App() {
   }, [
     muted,
     voiceCommentaryEnabled,
+    commentaryLanguage,
     match?.isPaused,
     screen,
     latestLogEntry,
@@ -1185,6 +1253,7 @@ export default function App() {
       format: match.format,
       pitchCondition: match.pitchCondition,
       rainChance: match.rainChance ?? rainChance,
+      stadiumId: match.stadiumId ?? stadiumId,
       testBallMode: match.testBallMode,
       difficulty: match.difficulty,
       homeTeamId: match.homeTeamId,
@@ -1199,7 +1268,7 @@ export default function App() {
     setSelectedDeliveryType(openingStyle === 'spin' ? 'off_spin' : 'fast');
     setMatch(restarted);
     setScreen('playing');
-  }, [match, rainChance, clearTimers]);
+  }, [match, rainChance, stadiumId, clearTimers]);
 
   const handleReturnToTournament = useCallback(() => {
     soundFx.playClick();
@@ -1284,6 +1353,9 @@ export default function App() {
     setTotalOvers(restoredMatch.originalTotalOvers ?? restoredMatch.totalOvers);
     setOversPerDay(restoredMatch.oversPerDay);
     setTestBallMode(restoredMatch.testBallMode ?? 'day');
+    if (restoredMatch.stadiumId) {
+      setStadiumId(restoredMatch.stadiumId);
+    }
     setActiveFixtureId(restoredMatch.activeTournamentMatchId ?? null);
     setSelectedDeliveryType(restoredDelivery);
     setSelectedDeliveryLength(latest.selectedDeliveryLength);
@@ -1315,6 +1387,7 @@ export default function App() {
       difficulty: Difficulty;
       pitchCondition: PitchCondition;
       rainChance: RainChance;
+      stadiumId?: StadiumId | 'auto';
       oversPerDay?: 30 | 60 | 90;
       testCount?: 3 | 5;
       testBallMode?: TestBallMode;
@@ -1322,6 +1395,10 @@ export default function App() {
       soundFx.playClick();
       setPitchCondition(params.pitchCondition);
       setRainChance(params.rainChance);
+      if (params.stadiumId && params.stadiumId !== 'auto') {
+        setStadiumId(params.stadiumId);
+        saveSelectedStadiumId(params.stadiumId);
+      }
       if (params.testBallMode) {
         setTestBallMode(params.testBallMode);
       }
@@ -1364,6 +1441,15 @@ export default function App() {
     );
   }, []);
 
+  const handleChangeTournamentStadium = useCallback((nextStadium: StadiumId | 'auto') => {
+    soundFx.playClick();
+    if (nextStadium !== 'auto') {
+      setStadiumId(nextStadium);
+      saveSelectedStadiumId(nextStadium);
+    }
+    setTournament((prev) => (prev ? { ...prev, stadiumId: nextStadium } : prev));
+  }, []);
+
   const handleResetCareerStats = useCallback(() => {
     soundFx.playClick();
     setStatsArchive((prev) => {
@@ -1393,11 +1479,16 @@ export default function App() {
         tournament.oversPerInningsOrDay === 90
           ? tournament.oversPerInningsOrDay
           : 90;
+      const resolvedStadium =
+        tournament.stadiumId && tournament.stadiumId !== 'auto'
+          ? tournament.stadiumId
+          : resolveStadiumFromVenue(fixture.venue, resolvedHome);
 
       setMode('ai');
       setFormat(tournament.format);
       setPitchCondition(tournament.pitchCondition ?? 'hard');
       setRainChance(tournament.rainChance ?? 0);
+      setStadiumId(resolvedStadium);
       setTestBallMode(fixture.testBallMode ?? tournament.testBallMode ?? 'day');
       setDifficulty(tournament.difficulty);
       setHomeTeamId(resolvedHome);
@@ -1566,6 +1657,7 @@ export default function App() {
             match?.pendingOverPopup ||
             match?.pendingDayPopup
         )}
+        stadiumId={match?.stadiumId ?? stadiumId}
         format={match?.format ?? format}
         testBallMode={match?.testBallMode ?? testBallMode}
         ballsToday={match?.ballsToday ?? 0}
@@ -1588,6 +1680,8 @@ export default function App() {
         testBallMode={testBallMode}
         pitchCondition={pitchCondition}
         rainChance={rainChance}
+        stadiumId={stadiumId}
+        commentaryLanguage={commentaryLanguage}
         difficulty={difficulty}
         homeTeamId={homeTeamId}
         awayTeamId={awayTeamId}
@@ -1605,6 +1699,8 @@ export default function App() {
         onSelectTestBallMode={handleSelectTestBallMode}
         onSelectPitch={handleSelectPitch}
         onSelectRainChance={handleSelectRainChance}
+        onSelectStadium={handleSelectStadium}
+        onSelectCommentaryLanguage={handleChangeCommentaryLanguage}
         onSelectDifficulty={handleSelectDifficulty}
         onSelectTeam={handleSelectTeam}
         onClearTeamSlot={handleClearTeamSlot}
@@ -1621,12 +1717,15 @@ export default function App() {
         tournament={tournament}
         defaultPitch={pitchCondition}
         defaultRainChance={rainChance}
+        commentaryLanguage={commentaryLanguage}
         careerPlayerStats={careerPlayerStats}
         onNavigate={handleNavigate}
         onStartTournament={handleStartTournament}
         onChangeTournamentPitch={handleChangeTournamentPitch}
         onChangeTournamentRainChance={handleChangeTournamentRainChance}
         onChangeTournamentBallMode={handleChangeTournamentBallMode}
+        onChangeTournamentStadium={handleChangeTournamentStadium}
+        onChangeCommentaryLanguage={handleChangeCommentaryLanguage}
         onResetCareerStats={handleResetCareerStats}
         onPlayFixture={handlePlayFixture}
         onSimFixture={handleSimFixture}
@@ -1642,6 +1741,7 @@ export default function App() {
         muted={muted}
         voiceCommentaryEnabled={voiceCommentaryEnabled}
         isSpeakingCommentary={isSpeakingCommentary}
+        commentaryLanguage={commentaryLanguage}
         selectedDeliveryType={selectedDeliveryType}
         selectedDeliveryLength={selectedDeliveryLength}
         selectedPaceSpeedKph={selectedPaceSpeedKph}
@@ -1683,6 +1783,8 @@ export default function App() {
         onToggleMute={handleToggleMute}
         onToggleVoiceCommentary={handleToggleVoiceCommentary}
         onSpeakLatestCommentary={handleSpeakLatestCommentary}
+        onChangeCommentaryLanguage={handleChangeCommentaryLanguage}
+        onChangeStadium={handleChangeActiveMatchStadium}
         onTogglePause={handleTogglePause}
         onStartNextInnings={handleStartNextInnings}
         onPlayAgain={handlePlayAgain}

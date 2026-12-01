@@ -146,3 +146,49 @@ test('shouldSpeakCommentaryEntry guards mute, disabled voice, pause, menu screen
     false
   );
 });
+
+test('Hindi commentary cue formatting, voice selection, and Hinglish fallback work reliably', async () => {
+  const {
+    resolveSpeechPayload,
+    selectPreferredHindiVoice,
+    selectPreferredVoice,
+  } = await import('./voiceCommentary');
+
+  const formattedHi = formatSpokenCommentary('145 किमी/घंटा · LBW पर DRS रिव्यू (8° स्पिन)', 'hi');
+  assert.ok(formattedHi.includes('किलोमीटर प्रति घंटा'));
+  assert.ok(formattedHi.includes('एल बी डब्ल्यू'));
+  assert.ok(formattedHi.includes('डी आर एस'));
+  assert.ok(formattedHi.includes('8 डिग्री स्पिन'));
+
+  const voicesWithHindi = [
+    { name: 'Google US English', lang: 'en-US', default: true },
+    { name: 'Google हिन्दी', lang: 'hi-IN', default: false },
+    { name: 'Microsoft Swara Online (Natural) - Hindi (India)', lang: 'hi-IN', default: false },
+  ];
+  const hiVoice = selectPreferredHindiVoice(voicesWithHindi);
+  assert.ok(hiVoice);
+  assert.equal(hiVoice.lang, 'hi-IN');
+  assert.ok(hiVoice.name.includes('Natural'));
+  assert.equal(selectPreferredVoice(voicesWithHindi, 'hi')?.lang, 'hi-IN');
+
+  const hiCue = buildCommentaryCue({
+    text: 'Rohit Sharma hits SIX!',
+    textHi: 'रोहित शर्मा ने शानदार छक्का जड़ दिया!',
+    textHinglish: 'Rohit Sharma ne shaandaar chhakka jad diya!',
+    language: 'hi',
+    isBoundary: true,
+    outcomeSymbol: '6',
+  });
+
+  const payloadNative = resolveSpeechPayload(hiCue, voicesWithHindi);
+  assert.equal(payloadNative.lang, 'hi-IN');
+  assert.ok(payloadNative.text.includes('छक्का'));
+
+  const englishOnlyVoices = [
+    { name: 'English India', lang: 'en-IN', default: false },
+    { name: 'English US', lang: 'en-US', default: true },
+  ];
+  const payloadFallback = resolveSpeechPayload(hiCue, englishOnlyVoices);
+  assert.equal(payloadFallback.lang, 'en-IN');
+  assert.ok(payloadFallback.text.includes('chhakka'));
+});

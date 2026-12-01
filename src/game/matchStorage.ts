@@ -1,5 +1,6 @@
 import { formatOvers } from './cricketEngine';
 import { getDrsAllowance } from './drs';
+import { getDefaultStadiumIdForTeam, isValidStadiumId } from './stadiums';
 import { getTeamById } from './teams';
 import { DeliveryLength, DeliveryType, InningsState, MatchState } from './types';
 
@@ -87,6 +88,9 @@ export function parseMatchSession(raw: string | null): SavedMatchSession | null 
         typeof parsed.selectedSpinDegree === 'number' ? parsed.selectedSpinDegree : 6,
       match: {
         ...parsed.match,
+        stadiumId: isValidStadiumId(parsed.match.stadiumId)
+          ? parsed.match.stadiumId
+          : getDefaultStadiumIdForTeam(parsed.match.homeTeamId),
         innings1: normalizeInningsReviews(parsed.match.innings1, defaultReviews)!,
         innings2: normalizeInningsReviews(parsed.match.innings2, defaultReviews),
         innings3: normalizeInningsReviews(parsed.match.innings3, defaultReviews),

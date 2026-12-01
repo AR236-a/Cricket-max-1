@@ -21,6 +21,57 @@ export type WeatherCondition = 'clear' | 'overcast' | 'windy' | 'humid' | 'drizz
 export type RainChance = 0 | 25 | 50 | 75 | 100;
 export type Difficulty = 'easy' | 'medium' | 'hard';
 export type LeagueId = 'international' | 'ipl';
+export type CommentaryLanguage = 'en' | 'hi';
+export type StadiumRegion = 'all' | 'asia' | 'oceania' | 'europe' | 'africa' | 'americas';
+export type StadiumId =
+  | 'lords'
+  | 'mcg'
+  | 'eden_gardens'
+  | 'wankhede'
+  | 'narendra_modi'
+  | 'scg'
+  | 'newlands'
+  | 'wanderers'
+  | 'kensington_oval'
+  | 'gaddafi'
+  | 'galle'
+  | 'basin_reserve'
+  | 'the_oval'
+  | 'dubai';
+
+export interface StadiumInfo {
+  id: StadiumId;
+  name: string;
+  shortName: string;
+  city: string;
+  country: string;
+  region: Exclude<StadiumRegion, 'all'>;
+  capacityLabel: string;
+  signatureTrait: string;
+  recommendedPitch: PitchCondition;
+  standTheme:
+    | 'pavilion'
+    | 'colosseum'
+    | 'twin_tiers'
+    | 'coastal'
+    | 'led_bowl'
+    | 'heritage_stand'
+    | 'mountain'
+    | 'bullring'
+    | 'caribbean'
+    | 'mughal_arch'
+    | 'fort'
+    | 'grass_bank'
+    | 'gasometer'
+    | 'desert_ring';
+  standColorPrimary: string;
+  standColorSecondary: string;
+  turfTintEven: string;
+  turfTintOdd: string;
+  skyTintHex?: string;
+  boundaryStretchX?: number;
+  boundaryStretchY?: number;
+}
 
 export type TournamentType =
   | 't20_wc'
@@ -454,6 +505,8 @@ export interface DeliveryResolution {
   outcomeLabel: string;
   ballSymbol: string;
   commentary: string;
+  commentaryHi?: string;
+  commentaryHinglish?: string;
   hitAngleRad: number;
   hitDistanceFactor: number;
   shotUsed: ShotType;
@@ -471,6 +524,8 @@ export interface CommentaryEntry {
   overBall: string;
   outcomeSymbol: string;
   text: string;
+  textHi?: string;
+  textHinglish?: string;
   isWicket: boolean;
   isBoundary: boolean;
 }
@@ -479,6 +534,7 @@ export interface MatchState {
   mode: GameMode;
   format: MatchFormat;
   testBallMode?: TestBallMode;
+  stadiumId?: StadiumId;
   pitchCondition: PitchCondition;
   weatherCondition?: WeatherCondition;
   rainChance?: RainChance;
@@ -597,6 +653,7 @@ export interface TournamentState {
   title: string;
   format: MatchFormat;
   testBallMode?: TestBallMode;
+  stadiumId?: StadiumId | 'auto';
   pitchCondition: PitchCondition;
   rainChance?: RainChance;
   oversPerInningsOrDay: number; // 20 for T20/IPL, 50 for ODI, 30/60/90 for Test Series

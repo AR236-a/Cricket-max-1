@@ -8,6 +8,7 @@ import {
   TEST_BALL_MODES,
 } from '../game/cricketEngine';
 import { getTeamById, TEAMS } from '../game/teams';
+import { getStadiumById, WORLD_STADIUMS } from '../game/stadiums';
 import {
   computeWtcPct,
   formatBattingAverage,
@@ -16,10 +17,12 @@ import {
   sortStandings,
 } from '../game/tournaments';
 import {
+  CommentaryLanguage,
   Difficulty,
   PitchCondition,
   RainChance,
   ScreenId,
+  StadiumId,
   TestBallMode,
   TournamentFixture,
   TournamentPlayerStat,
@@ -34,6 +37,8 @@ import {
   BarChart3,
   CloudRain,
   FastForward,
+  Globe2,
+  Languages,
   Moon,
   Play,
   Shield,
@@ -49,6 +54,7 @@ interface TournamentHubProps {
   tournament: TournamentState | null;
   defaultPitch: PitchCondition;
   defaultRainChance: RainChance;
+  commentaryLanguage: CommentaryLanguage;
   careerPlayerStats: Record<string, TournamentPlayerStat>;
   onNavigate: (screen: ScreenId) => void;
   onStartTournament: (params: {
@@ -58,6 +64,7 @@ interface TournamentHubProps {
     difficulty: Difficulty;
     pitchCondition: PitchCondition;
     rainChance: RainChance;
+    stadiumId?: StadiumId | 'auto';
     oversPerDay?: 30 | 60 | 90;
     testCount?: 3 | 5;
     testBallMode?: TestBallMode;
@@ -65,6 +72,8 @@ interface TournamentHubProps {
   onChangeTournamentPitch: (pitch: PitchCondition) => void;
   onChangeTournamentRainChance: (rain: RainChance) => void;
   onChangeTournamentBallMode?: (ballMode: TestBallMode) => void;
+  onChangeTournamentStadium?: (stadiumId: StadiumId | 'auto') => void;
+  onChangeCommentaryLanguage: (lang: CommentaryLanguage) => void;
   onResetCareerStats?: () => void;
   onPlayFixture: (fixture: TournamentFixture) => void;
   onSimFixture: (fixtureId: string) => void;
@@ -142,12 +151,15 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
   tournament,
   defaultPitch,
   defaultRainChance,
+  commentaryLanguage,
   careerPlayerStats,
   onNavigate,
   onStartTournament,
   onChangeTournamentPitch,
   onChangeTournamentRainChance,
   onChangeTournamentBallMode,
+  onChangeTournamentStadium,
+  onChangeCommentaryLanguage,
   onResetCareerStats,
   onPlayFixture,
   onSimFixture,
@@ -159,6 +171,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
   const [difficulty, setDifficulty] = useState<Difficulty>('medium');
   const [pitchCondition, setPitchCondition] = useState<PitchCondition>(defaultPitch);
   const [rainChance, setRainChance] = useState<RainChance>(defaultRainChance);
+  const [stadiumSelection, setStadiumSelection] = useState<StadiumId | 'auto'>('auto');
   const [oversPerDay, setOversPerDay] = useState<30 | 60 | 90>(90);
   const [testCount, setTestCount] = useState<3 | 5>(5);
   const [testBallMode, setTestBallMode] = useState<TestBallMode>('day');
@@ -219,7 +232,11 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-20 flex flex-col items-center justify-start lg:justify-center land:!justify-start p-3 sm:p-6 land:p-3 overflow-y-auto">
+    <div
+      className={`fixed inset-0 z-20 flex flex-col items-center justify-start ${
+        screen === 'tournamentSetup' ? 'lg:justify-start' : 'lg:justify-center'
+      } land:!justify-start p-3 sm:p-6 land:p-3 overflow-y-auto`}
+    >
       <button
         type="button"
         onClick={() => {
@@ -584,6 +601,66 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
             </div>
           </div>
 
+          {/* World Stadium Venue & Commentary Language */}
+          <div className="w-full mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="tournament-stadium-select"
+                className="flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-slate-300 mb-1.5"
+              >
+                <Globe2 className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
+                Stadium Venue
+              </label>
+              <select
+                id="tournament-stadium-select"
+                data-testid="tournament-stadium-select"
+                value={stadiumSelection}
+                onChange={(e) => setStadiumSelection(e.target.value as StadiumId | 'auto')}
+                className="w-full px-3 py-2 rounded-lg bg-[#0b1530] border border-cyan-500/40 text-xs font-semibold text-white focus-visible:outline-2 focus-visible:outline-amber-400 cursor-pointer"
+              >
+                <option value="auto">Auto (Iconic Host Venues)</option>
+                {WORLD_STADIUMS.map((st) => (
+                  <option key={st.id} value={st.id}>
+                    {st.name} ({st.city}, {st.country})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <div className="flex items-center gap-1.5 text-xs font-semibold tracking-wider uppercase text-slate-300 mb-1.5">
+                <Languages className="w-3.5 h-3.5 text-amber-300" aria-hidden="true" />
+                Commentary Language
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  data-testid="tournament-commentary-lang-en"
+                  onClick={() => onChangeCommentaryLanguage('en')}
+                  className={`py-2 px-2 rounded-lg border text-xs font-bold uppercase tracking-wider cursor-pointer ${
+                    commentaryLanguage === 'en'
+                      ? 'bg-cyan-400 text-slate-950 border-cyan-300'
+                      : 'bg-[#0b1530]/95 border-cyan-500/35 text-slate-200 hover:border-cyan-300'
+                  }`}
+                >
+                  English
+                </button>
+                <button
+                  type="button"
+                  data-testid="tournament-commentary-lang-hi"
+                  onClick={() => onChangeCommentaryLanguage('hi')}
+                  className={`py-2 px-2 rounded-lg border text-xs font-bold tracking-wider cursor-pointer ${
+                    commentaryLanguage === 'hi'
+                      ? 'bg-amber-400 text-slate-950 border-amber-300'
+                      : 'bg-[#0b1530]/95 border-cyan-500/35 text-slate-200 hover:border-cyan-300'
+                  }`}
+                >
+                  हिन्दी (Hindi)
+                </button>
+              </div>
+            </div>
+          </div>
+
           <button
             type="button"
             data-testid="start-tournament-btn"
@@ -595,6 +672,7 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                 difficulty,
                 pitchCondition,
                 rainChance,
+                stadiumId: stadiumSelection,
                 oversPerDay,
                 testCount:
                   selectedType === 'ashes' ||
@@ -704,6 +782,53 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                   ))}
                 </div>
               )}
+
+              {onChangeTournamentStadium && (
+                <select
+                  aria-label="Tournament stadium venue"
+                  data-testid="hub-stadium-select"
+                  value={tournament.stadiumId ?? 'auto'}
+                  onChange={(e) => onChangeTournamentStadium(e.target.value as StadiumId | 'auto')}
+                  className="px-2 py-1 rounded-lg bg-[#081024] border border-cyan-500/30 text-[11px] font-semibold text-cyan-200 cursor-pointer max-w-[180px]"
+                >
+                  <option value="auto">Venue: Auto (Host)</option>
+                  {WORLD_STADIUMS.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.shortName} · {st.country}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div
+                aria-label="Commentary Language"
+                className="inline-flex items-center p-0.5 rounded-lg bg-[#081024] border border-cyan-500/30"
+              >
+                <button
+                  type="button"
+                  data-testid="hub-commentary-lang-en"
+                  onClick={() => onChangeCommentaryLanguage('en')}
+                  className={`px-2 py-1 rounded text-[10px] font-bold uppercase cursor-pointer ${
+                    commentaryLanguage === 'en'
+                      ? 'bg-cyan-400 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  data-testid="hub-commentary-lang-hi"
+                  onClick={() => onChangeCommentaryLanguage('hi')}
+                  className={`px-2 py-1 rounded text-[10px] font-bold cursor-pointer ${
+                    commentaryLanguage === 'hi'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  हिन्दी
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -939,7 +1064,13 @@ export const TournamentHub: React.FC<TournamentHubProps> = ({
                           <div className="min-w-0 space-y-1">
                             <div className="text-[11px] font-mono-num text-cyan-300/90 flex flex-wrap items-center gap-2">
                               <span>{fix.label}</span>
-                              {fix.venue && <span className="text-slate-400">· {fix.venue}</span>}
+                              {(tournament.stadiumId && tournament.stadiumId !== 'auto') ? (
+                                <span className="text-amber-300/90">
+                                  · {getStadiumById(tournament.stadiumId).name}
+                                </span>
+                              ) : (
+                                fix.venue && <span className="text-slate-400">· {fix.venue}</span>
+                              )}
                               {tournament.format === 'test' && (
                                 <span
                                   className={`px-1.5 py-0.2 rounded border text-[10px] font-bold ${

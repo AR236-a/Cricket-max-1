@@ -1,4 +1,7 @@
-import { buildDeliveryCommentary } from './commentary';
+import {
+  buildBilingualDeliveryCommentary,
+  buildMatchIntroBilingual,
+} from './commentary';
 import {
   computeTestBallModifiers,
   getConditionsForecast,
@@ -32,6 +35,7 @@ import {
   appendRecentPitchBall,
   computePitchLandingPoint,
 } from './pitchMap';
+import { getDefaultStadiumIdForTeam, getStadiumById, isValidStadiumId } from './stadiums';
 import { getBattingHand, getBowlingStyle, getTeamById } from './teams';
 import {
   BatterStats,
@@ -59,6 +63,7 @@ import {
   PitchCondition,
   RainChance,
   ShotType,
+  StadiumId,
   TeamFormatContext,
   TestBallMode,
   WagonWheelShotRecord,
@@ -318,6 +323,7 @@ export function createInitialMatchState(params: {
   mode: GameMode;
   format?: MatchFormat;
   testBallMode?: TestBallMode;
+  stadiumId?: StadiumId;
   pitchCondition?: PitchCondition;
   weatherCondition?: WeatherCondition;
   rainChance?: RainChance;
@@ -333,6 +339,10 @@ export function createInitialMatchState(params: {
 }): MatchState {
   const format: MatchFormat = params.format ?? 'limited';
   const testBallMode: TestBallMode = params.testBallMode ?? 'day';
+  const stadiumId: StadiumId = isValidStadiumId(params.stadiumId)
+    ? params.stadiumId
+    : getDefaultStadiumIdForTeam(params.homeTeamId);
+  const stadium = getStadiumById(stadiumId);
   const pitchCondition: PitchCondition = params.pitchCondition ?? 'hard';
   const rainChance: RainChance = params.rainChance ?? 0;
   const weatherCondition: WeatherCondition =
@@ -357,17 +367,22 @@ export function createInitialMatchState(params: {
       : `${effectiveOvers}-Over Match (${pitchMeta.label} Pitch · ${weatherMeta.label}${
           rainChance > 0 ? ` · ${rainChance}% Rain` : ''
         })`;
-  const introCommentary =
-    params.mode === 'ai' && params.homeBatsFirst
-      ? `${formatTag} underway! ${openingPair} walk out to face ${innings1.bowlerName}. Choose your shot!`
-      : params.mode === 'ai'
-      ? `${formatTag} underway! ${innings1.bowlerName} has the new ball against ${openingPair}. Choose your delivery!`
-      : `${formatTag} (PvP) underway! ${innings1.bowlerName} to bowl to ${openingPair}.`;
+  const introBilingual = buildMatchIntroBilingual({
+    stadiumName: stadium.name,
+    stadiumCity: stadium.city,
+    openingPair,
+    bowlerName: innings1.bowlerName,
+    formatTag,
+    userBatsFirst: params.mode === 'ai' && params.homeBatsFirst,
+    isPvp: params.mode === 'pvp',
+  });
+  const introCommentary = introBilingual.en;
 
   return {
     mode: params.mode,
     format,
     testBallMode: format === 'test' ? testBallMode : undefined,
+    stadiumId,
     pitchCondition,
     weatherCondition,
     rainChance,
@@ -415,6 +430,8 @@ export function createInitialMatchState(params: {
         overBall: '0.0',
         outcomeSymbol: format === 'test' ? 'D1' : '•',
         text: introCommentary,
+        textHi: introBilingual.hi,
+        textHinglish: introBilingual.hinglish,
         isWicket: false,
         isBoundary: false,
       },
@@ -1016,7 +1033,7 @@ export function resolveDelivery(params: {
     ballSymbol = String(runs);
   }
 
-  const commentary = buildDeliveryCommentary({
+  const bilingual = buildBilingualDeliveryCommentary({
     bowlerName: params.bowlerName,
     strikerName: params.strikerName,
     deliveryType,
@@ -1031,6 +1048,7 @@ export function resolveDelivery(params: {
     paceSpeedKph: appliedPaceSpeedKph,
     spinDegree: appliedSpinDegree,
   });
+  const commentary = bilingual.en;
 
   // Eligible DRS & Third Umpire appeals: LBW (DRS) & Stumped (Direct Third Umpire Crease Check)
   let drsAppeal: DrsAppealTrigger | undefined;
@@ -1070,6 +1088,8 @@ export function resolveDelivery(params: {
     outcomeLabel,
     ballSymbol,
     commentary,
+    commentaryHi: bilingual.hi,
+    commentaryHinglish: bilingual.hinglish,
     hitAngleRad,
     hitDistanceFactor,
     shotUsed: shot,
@@ -1586,6 +1606,8 @@ function applyDeliveryToMatchCore(
     overBall: overBallLabel,
     outcomeSymbol: resolution.ballSymbol,
     text: resolution.commentary,
+    textHi: resolution.commentaryHi,
+    textHinglish: resolution.commentaryHinglish,
     isWicket: resolution.isWicket,
     isBoundary: resolution.isBoundaryFour || resolution.isBoundarySix,
   };
