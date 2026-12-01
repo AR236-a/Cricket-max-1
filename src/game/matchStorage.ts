@@ -2,7 +2,7 @@ import { formatOvers } from './cricketEngine';
 import { getDrsAllowance } from './drs';
 import { getDefaultStadiumIdForTeam, isValidStadiumId } from './stadiums';
 import { getTeamById } from './teams';
-import { DeliveryLength, DeliveryType, InningsState, MatchState } from './types';
+import { DeliveryLength, DeliveryType, InningsState, MatchState, ShotElevation } from './types';
 
 export const ACTIVE_MATCH_STORAGE_KEY = 'cricket_max_active_match_v1';
 
@@ -15,6 +15,8 @@ export interface SavedMatchSession {
   selectedDeliveryLength: DeliveryLength;
   selectedPaceSpeedKph?: number;
   selectedSpinDegree?: number;
+  selectedShotPowerPct?: number;
+  selectedShotElevation?: ShotElevation;
   match: MatchState;
 }
 
@@ -86,6 +88,10 @@ export function parseMatchSession(raw: string | null): SavedMatchSession | null 
         typeof parsed.selectedPaceSpeedKph === 'number' ? parsed.selectedPaceSpeedKph : 140,
       selectedSpinDegree:
         typeof parsed.selectedSpinDegree === 'number' ? parsed.selectedSpinDegree : 6,
+      selectedShotPowerPct:
+        typeof parsed.selectedShotPowerPct === 'number' ? parsed.selectedShotPowerPct : 75,
+      selectedShotElevation:
+        parsed.selectedShotElevation === 'lofted' ? 'lofted' : 'grounded',
       match: {
         ...parsed.match,
         stadiumId: isValidStadiumId(parsed.match.stadiumId)

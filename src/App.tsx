@@ -11,6 +11,7 @@ import {
   chooseAiDelivery,
   chooseAiShot,
   clampPaceSpeedKph,
+  clampShotPowerPct,
   clampSpinDegree,
   clearBowlerChallenge,
   completeDrsThirdUmpire,
@@ -18,6 +19,7 @@ import {
   declareTestInnings,
   declineOrExpireDrsReview,
   DEFAULT_PACE_SPEED_KPH,
+  DEFAULT_SHOT_POWER_PCT,
   DEFAULT_SPIN_DEGREE,
   dismissDlsPopup,
   dismissMilestonePopup,
@@ -79,6 +81,7 @@ import {
   PitchCondition,
   RainChance,
   ScreenId,
+  ShotElevation,
   ShotType,
   StadiumId,
   TestBallMode,
@@ -258,6 +261,16 @@ export default function App() {
       ? clampSpinDegree(initialSavedSession.selectedSpinDegree ?? DEFAULT_SPIN_DEGREE)
       : DEFAULT_SPIN_DEGREE
   );
+  const [selectedShotPowerPct, setSelectedShotPowerPct] = useState<number>(() =>
+    shouldAutoResume && initialSavedSession
+      ? clampShotPowerPct(initialSavedSession.selectedShotPowerPct ?? DEFAULT_SHOT_POWER_PCT)
+      : DEFAULT_SHOT_POWER_PCT
+  );
+  const [selectedShotElevation, setSelectedShotElevation] = useState<ShotElevation>(() =>
+    shouldAutoResume && initialSavedSession?.selectedShotElevation
+      ? initialSavedSession.selectedShotElevation
+      : 'grounded'
+  );
   const [isAnimatingBall, setIsAnimatingBall] = useState(false);
   const [aiThinking, setAiThinking] = useState(false);
   const [animTrigger, setAnimTrigger] = useState<BallAnimTrigger | null>(null);
@@ -360,6 +373,8 @@ export default function App() {
         selectedDeliveryLength,
         selectedPaceSpeedKph,
         selectedSpinDegree,
+        selectedShotPowerPct,
+        selectedShotElevation,
         match: {
           ...match,
           isPaused: false,
@@ -379,6 +394,8 @@ export default function App() {
     selectedDeliveryLength,
     selectedPaceSpeedKph,
     selectedSpinDegree,
+    selectedShotPowerPct,
+    selectedShotElevation,
   ]);
 
   const handleNavigate = useCallback((next: ScreenId) => {
@@ -846,6 +863,8 @@ export default function App() {
         bowlingSide: match.bowlingSide ?? 'over',
         paceSpeedKph,
         spinDegree,
+        shotPowerPct: selectedShotPowerPct,
+        shotElevation: selectedShotElevation,
       });
 
       triggerDeliveryAnimation(deliveryType, deliveryLength, resolution, paceSpeedKph, spinDegree);
@@ -857,6 +876,8 @@ export default function App() {
       screen,
       selectedPaceSpeedKph,
       selectedSpinDegree,
+      selectedShotPowerPct,
+      selectedShotElevation,
       triggerDeliveryAnimation,
     ]
   );
@@ -1314,6 +1335,10 @@ export default function App() {
         savedAt: Date.now(),
         selectedDeliveryType,
         selectedDeliveryLength,
+        selectedPaceSpeedKph,
+        selectedSpinDegree,
+        selectedShotPowerPct,
+        selectedShotElevation,
         match: { ...match, isPaused: false },
       };
       saveMatchSession(parked);
@@ -1323,7 +1348,17 @@ export default function App() {
     setActiveFixtureId(null);
     setPendingScreenAfterMilestone(null);
     setScreen('menu');
-  }, [clearTimers, match, screen, selectedDeliveryType, selectedDeliveryLength]);
+  }, [
+    clearTimers,
+    match,
+    screen,
+    selectedDeliveryType,
+    selectedDeliveryLength,
+    selectedPaceSpeedKph,
+    selectedSpinDegree,
+    selectedShotPowerPct,
+    selectedShotElevation,
+  ]);
 
   const handleResumeSavedMatch = useCallback(() => {
     const latest = savedSession ?? loadSavedMatchSession();
@@ -1362,6 +1397,10 @@ export default function App() {
     setActiveFixtureId(restoredMatch.activeTournamentMatchId ?? null);
     setSelectedDeliveryType(restoredDelivery);
     setSelectedDeliveryLength(latest.selectedDeliveryLength);
+    setSelectedShotPowerPct(
+      clampShotPowerPct(latest.selectedShotPowerPct ?? DEFAULT_SHOT_POWER_PCT)
+    );
+    setSelectedShotElevation(latest.selectedShotElevation === 'lofted' ? 'lofted' : 'grounded');
     setMatch(restoredMatch);
     setScreen(latest.screen);
 
@@ -1607,6 +1646,16 @@ export default function App() {
         }
 
         if (isPlayerBattingNow(match)) {
+          if (e.key.toLowerCase() === 'g') {
+            e.preventDefault();
+            setSelectedShotElevation('grounded');
+            return;
+          }
+          if (e.key.toLowerCase() === 'l') {
+            e.preventDefault();
+            setSelectedShotElevation('lofted');
+            return;
+          }
           const mapped = SHOT_KEYS[e.key];
           if (mapped) {
             e.preventDefault();
@@ -1749,10 +1798,19 @@ export default function App() {
         selectedDeliveryLength={selectedDeliveryLength}
         selectedPaceSpeedKph={selectedPaceSpeedKph}
         selectedSpinDegree={selectedSpinDegree}
+        selectedShotPowerPct={selectedShotPowerPct}
+        selectedShotElevation={selectedShotElevation}
         drsTimeLeftSec={drsTimeLeftSec}
         bowlerChallengeTimeLeftSec={bowlerChallengeTimeLeftSec}
         lastOutcomeBanner={lastOutcomeBanner}
         onSelectShot={handleSelectShot}
+        onSelectShotPowerPct={(pct) => {
+          setSelectedShotPowerPct(clampShotPowerPct(pct));
+        }}
+        onSelectShotElevation={(elev) => {
+          soundFx.playClick();
+          setSelectedShotElevation(elev);
+        }}
         onSelectDeliveryType={(t) => {
           soundFx.playClick();
           setSelectedDeliveryType(t);

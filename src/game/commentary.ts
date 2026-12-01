@@ -4,6 +4,7 @@ import {
   DeliveryLength,
   DeliveryType,
   PitchCondition,
+  ShotElevation,
   ShotType,
   WeatherCondition,
   WicketKind,
@@ -371,6 +372,8 @@ export function buildBilingualDeliveryCommentary(params: {
   bowlingSide?: 'over' | 'round';
   paceSpeedKph?: number;
   spinDegree?: number;
+  shotPowerPct?: number;
+  shotElevation?: ShotElevation;
 }): BilingualCommentary {
   const {
     bowlerName,
@@ -386,6 +389,8 @@ export function buildBilingualDeliveryCommentary(params: {
     bowlingSide,
     paceSpeedKph,
     spinDegree,
+    shotPowerPct,
+    shotElevation,
   } = params;
 
   const sideTag = bowlingSide === 'round' ? ' from around the wicket' : '';
@@ -463,6 +468,17 @@ export function buildBilingualDeliveryCommentary(params: {
     };
   }
 
+  const isAerial = shotElevation === 'lofted';
+  const isCarpet = shotElevation === 'grounded';
+  const powerTagEn =
+    typeof shotPowerPct === 'number'
+      ? shotPowerPct <= 35
+        ? ' with soft hands'
+        : shotPowerPct >= 90
+        ? ' with full power'
+        : ''
+      : '';
+
   if (runs === 6) {
     const s6 = SHOT_VERB_SIX_HI[shot];
     return {
@@ -474,9 +490,19 @@ export function buildBilingualDeliveryCommentary(params: {
 
   if (runs === 4) {
     const s4 = SHOT_VERB_FOUR_HI[shot];
+    const fourStyleEn = isAerial
+      ? ' (lofted cleanly over the ring!)'
+      : isCarpet
+      ? ' — crisp along the ground!'
+      : '';
+    const fourStyleHi = isAerial
+      ? ' हवा में बेहतरीन लॉफ्टेड शॉट!'
+      : isCarpet
+      ? ' ज़मीन के सहारे शानदार चौका!'
+      : '';
     return {
-      en: `${bowlerName} fires a ${deliveryDesc}. ${strikerName} ${SHOT_VERB_FOUR[shot]}`,
-      hi: `${bowlerName} ने डाली ${deliveryHi}${pitchTagHi}। ${strikerName} ${s4.hi}`,
+      en: `${bowlerName} fires a ${deliveryDesc}. ${strikerName} ${SHOT_VERB_FOUR[shot]}${fourStyleEn}`,
+      hi: `${bowlerName} ने डाली ${deliveryHi}${pitchTagHi}। ${strikerName} ${s4.hi}${fourStyleHi}`,
       hinglish: `${bowlerName} ne daali ${deliveryHinglish}${pitchTagHinglish}. ${strikerName} ${s4.hinglish}`,
     };
   }
@@ -493,9 +519,10 @@ export function buildBilingualDeliveryCommentary(params: {
   const runLabel = runs === 1 ? '1 quick run' : `${runs} well-ran runs`;
   const runLabelHi = runs === 1 ? '1 तेज़ रन लिया।' : `${runs} बेहतरीन रन दौड़े।`;
   const runLabelHinglish = runs === 1 ? '1 tez run liya.' : `${runs} behtareen run daude.`;
+  const elevRunEn = isAerial ? ' in the air over the inner ring' : isCarpet ? ' along the turf' : '';
   const sRuns = SHOT_VERB_RUNS_HI[shot];
   return {
-    en: `${bowlerName} sends down a ${deliveryDesc}. ${strikerName} ${SHOT_VERB_RUNS[shot]} for ${runLabel}.`,
+    en: `${bowlerName} sends down a ${deliveryDesc}. ${strikerName} ${SHOT_VERB_RUNS[shot]}${elevRunEn}${powerTagEn} for ${runLabel}.`,
     hi: `${bowlerName} की ${deliveryHi} पर ${strikerName} ${sRuns.hi} ${runLabelHi}`,
     hinglish: `${bowlerName} ki ${deliveryHinglish} par ${strikerName} ${sRuns.hinglish} ${runLabelHinglish}`,
   };
@@ -515,6 +542,8 @@ export function buildDeliveryCommentary(params: {
   bowlingSide?: 'over' | 'round';
   paceSpeedKph?: number;
   spinDegree?: number;
+  shotPowerPct?: number;
+  shotElevation?: ShotElevation;
 }): string {
   return buildBilingualDeliveryCommentary(params).en;
 }

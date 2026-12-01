@@ -92,6 +92,8 @@ export type ShotType =
   | 'flick'
   | 'hook';
 
+export type ShotElevation = 'grounded' | 'lofted';
+
 export type DeliveryType =
   | 'fast'
   | 'spin'
@@ -510,6 +512,8 @@ export interface DeliveryResolution {
   hitAngleRad: number;
   hitDistanceFactor: number;
   shotUsed: ShotType;
+  shotPowerPct?: number;
+  shotElevation?: ShotElevation;
   deliveryUsed: DeliveryType;
   lengthUsed: DeliveryLength;
   paceSpeedKph?: number;

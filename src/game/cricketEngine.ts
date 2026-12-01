@@ -63,6 +63,7 @@ import {
   PitchBallRecord,
   PitchCondition,
   RainChance,
+  ShotElevation,
   ShotType,
   StadiumId,
   TeamFormatContext,
@@ -230,6 +231,11 @@ export const SPIN_DEGREE_MAX = 12;
 export const DEFAULT_SPIN_DEGREE = 6;
 export const SPIN_DEGREE_PRESETS = [2, 5, 8, 12] as const;
 
+export const SHOT_POWER_MIN = 10;
+export const SHOT_POWER_MAX = 100;
+export const DEFAULT_SHOT_POWER_PCT = 75;
+export const SHOT_POWER_PRESETS = [30, 60, 85, 100] as const;
+
 export function clampPaceSpeedKph(kph: number): number {
   if (!Number.isFinite(kph)) return DEFAULT_PACE_SPEED_KPH;
   return Math.min(PACE_SPEED_MAX, Math.max(PACE_SPEED_MIN, Math.round(kph)));
@@ -238,6 +244,11 @@ export function clampPaceSpeedKph(kph: number): number {
 export function clampSpinDegree(deg: number): number {
   if (!Number.isFinite(deg)) return DEFAULT_SPIN_DEGREE;
   return Math.min(SPIN_DEGREE_MAX, Math.max(SPIN_DEGREE_MIN, Math.round(deg)));
+}
+
+export function clampShotPowerPct(pct: number): number {
+  if (!Number.isFinite(pct)) return DEFAULT_SHOT_POWER_PCT;
+  return Math.min(SHOT_POWER_MAX, Math.max(SHOT_POWER_MIN, Math.round(pct)));
 }
 
 export function getPaceSpeedLabel(kph: number): string {
@@ -253,6 +264,14 @@ export function getSpinDegreeLabel(deg: number): string {
   if (v <= 3) return 'Skidder';
   if (v <= 7) return 'Stock';
   return 'Ripper';
+}
+
+export function getShotPowerLabel(pct: number): string {
+  const v = clampShotPowerPct(pct);
+  if (v < 35) return 'Soft Touch';
+  if (v < 65) return 'Controlled';
+  if (v < 88) return 'Firm';
+  return 'Maximum';
 }
 
 export function getDeliveryAnimDurationSec(
@@ -797,6 +816,8 @@ export function resolveDelivery(params: {
   bowlingSide?: BowlingSide;
   paceSpeedKph?: number;
   spinDegree?: number;
+  shotPowerPct?: number;
+  shotElevation?: ShotElevation;
   rng?: () => number;
 }): DeliveryResolution {
   const rng = params.rng ?? Math.random;
@@ -811,6 +832,9 @@ export function resolveDelivery(params: {
   const appliedSpinDegree = spin
     ? clampSpinDegree(params.spinDegree ?? DEFAULT_SPIN_DEGREE)
     : undefined;
+  const appliedShotPowerPct = clampShotPowerPct(params.shotPowerPct ?? DEFAULT_SHOT_POWER_PCT);
+  const appliedShotElevation: ShotElevation =
+    params.shotElevation ?? (shot === 'loft' || shot === 'hook' ? 'lofted' : 'grounded');
 
   let matchup = 0;
 
@@ -1016,6 +1040,52 @@ export function resolveDelivery(params: {
   pSix = Math.max(0.0, pSix + matchup * 0.035 + boundaryMod * 0.4);
   pDot = Math.max(0.08, pDot - matchup * 0.04 + dotMod);
 
+  // Batting Power % (10%–100%) and Elevation (Grounded vs Lofted) physics
+  const powerNorm = (appliedShotPowerPct - SHOT_POWER_MIN) / (SHOT_POWER_MAX - SHOT_POWER_MIN);
+  if (shot !== 'defend') {
+    if (powerNorm < 0.35) {
+      const softness = (0.35 - powerNorm) / 0.35;
+      pWicket = Math.max(0.01, pWicket * (1 - 0.32 * softness));
+      pFour = Math.max(0.005, pFour * (1 - 0.72 * softness));
+      pSix = 0;
+      pOne += 0.14 * softness;
+      pDot += 0.12 * softness;
+    } else if (powerNorm > 0.78) {
+      const boost = (powerNorm - 0.78) / 0.22;
+      pFour += 0.065 * boost;
+      pSix += (appliedShotElevation === 'lofted' ? 0.095 : 0.0) * boost;
+      pWicket += 0.025 * boost;
+      pDot = Math.max(0.06, pDot - 0.04 * boost);
+    } else {
+      const scale = 0.55 + ((powerNorm - 0.35) / 0.43) * 0.45;
+      pFour *= scale;
+      pSix *= scale;
+    }
+  } else if (appliedShotElevation === 'grounded') {
+    pSix = 0;
+    pFour = appliedShotPowerPct >= 85 ? 0.015 : 0;
+  }
+
+  if (appliedShotElevation === 'grounded') {
+    const transferredSix = pSix;
+    pSix = 0;
+    pFour += transferredSix * 0.42;
+    pTwo += transferredSix * 0.28;
+    pWicket = Math.max(0.012, pWicket * (shot === 'defend' ? 0.92 : 0.74));
+  } else {
+    const powerGate = appliedShotPowerPct >= 55 ? 0.5 + 0.5 * powerNorm : 0.12;
+    if (shot !== 'defend') {
+      pSix = Math.max(pSix, (testMode ? 0.09 : 0.14) * powerGate);
+      pFour += 0.03 * powerNorm;
+      pWicket += 0.035 + 0.025 * powerNorm;
+      pDot = Math.max(0.07, pDot - 0.04);
+    } else {
+      pSix = appliedShotPowerPct >= 80 ? 0.02 : 0;
+      pFour = appliedShotPowerPct >= 60 ? 0.04 : 0.01;
+      pWicket += 0.02;
+    }
+  }
+
   const sum = pWicket + pDot + pOne + pTwo + pThree + pFour + pSix;
   const roll = rng() * sum;
 
@@ -1043,8 +1113,12 @@ export function resolveDelivery(params: {
     deliveryType === 'yorker' || deliveryType === 'fast' || deliveryType === 'arm_ball'
       ? ['Bowled', 'LBW', 'Caught']
       : spin
-      ? ['Caught', 'Stumped', 'Bowled', 'LBW']
-      : ['Caught', 'Bowled', 'LBW'];
+      ? appliedShotElevation === 'grounded'
+        ? ['Bowled', 'LBW', 'Stumped', 'Caught']
+        : ['Caught', 'Caught', 'Stumped', 'Bowled', 'LBW']
+      : appliedShotElevation === 'grounded'
+      ? ['Bowled', 'LBW', 'Caught']
+      : ['Caught', 'Caught', 'Bowled', 'LBW'];
   const wicketKind = isWicket
     ? wicketKinds[Math.floor(rng() * wicketKinds.length)]
     : undefined;
@@ -1061,22 +1135,23 @@ export function resolveDelivery(params: {
   };
   const [minA, maxA] = angleByShot[shot];
   const hitAngleRad = minA + rng() * (maxA - minA);
+  const powerDistScale = 0.78 + powerNorm * 0.28;
   const hitDistanceFactor =
     isWicket && wicketKind === 'Caught'
-      ? Number((0.48 + rng() * 0.25).toFixed(2))
+      ? Number(((appliedShotElevation === 'lofted' ? 0.56 : 0.34) + rng() * 0.22).toFixed(2))
       : isWicket
       ? 0.08
       : runs === 6
-    ? 1.12
-    : runs === 4
-    ? 0.96
-    : runs === 3
-    ? 0.72
-    : runs === 2
-    ? 0.56
-    : runs === 1
-    ? 0.42
-    : 0.14;
+      ? Number((1.06 + powerNorm * 0.1).toFixed(2))
+      : runs === 4
+      ? 0.96
+      : runs === 3
+      ? Number((0.68 * powerDistScale).toFixed(2))
+      : runs === 2
+      ? Number((0.52 * powerDistScale).toFixed(2))
+      : runs === 1
+      ? Number((0.38 * powerDistScale).toFixed(2))
+      : Number((0.12 * powerDistScale).toFixed(2));
 
   const isBoundaryFour = !isWicket && runs === 4;
   const isBoundarySix = !isWicket && runs === 6;
@@ -1111,6 +1186,8 @@ export function resolveDelivery(params: {
     bowlingSide,
     paceSpeedKph: appliedPaceSpeedKph,
     spinDegree: appliedSpinDegree,
+    shotPowerPct: appliedShotPowerPct,
+    shotElevation: appliedShotElevation,
   });
   const commentary = bilingual.en;
 
@@ -1157,6 +1234,8 @@ export function resolveDelivery(params: {
     hitAngleRad,
     hitDistanceFactor,
     shotUsed: shot,
+    shotPowerPct: appliedShotPowerPct,
+    shotElevation: appliedShotElevation,
     deliveryUsed: deliveryType,
     lengthUsed: deliveryLength,
     paceSpeedKph: appliedPaceSpeedKph,

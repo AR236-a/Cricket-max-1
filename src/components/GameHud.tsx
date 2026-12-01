@@ -7,6 +7,7 @@ import {
   getActiveInnings,
   getMaxOversPerBowler,
   getPaceSpeedLabel,
+  getShotPowerLabel,
   getSpinDegreeLabel,
   getTestLeadText,
   isPlayerBattingNow,
@@ -18,6 +19,9 @@ import {
   PACE_SPEED_PRESETS,
   PITCH_META,
   SHOT_META,
+  SHOT_POWER_MAX,
+  SHOT_POWER_MIN,
+  SHOT_POWER_PRESETS,
   SPIN_DEGREE_MAX,
   SPIN_DEGREE_MIN,
   SPIN_DEGREE_PRESETS,
@@ -43,6 +47,7 @@ import {
   InningsState,
   MatchState,
   ScreenId,
+  ShotElevation,
   ShotType,
   StadiumId,
   TournamentState,
@@ -98,10 +103,14 @@ interface GameHudProps {
   selectedDeliveryLength: DeliveryLength;
   selectedPaceSpeedKph: number;
   selectedSpinDegree: number;
+  selectedShotPowerPct: number;
+  selectedShotElevation: ShotElevation;
   drsTimeLeftSec: number;
   bowlerChallengeTimeLeftSec: number;
   lastOutcomeBanner: { id: number; resolution: DeliveryResolution } | null;
   onSelectShot: (shot: ShotType) => void;
+  onSelectShotPowerPct: (pct: number) => void;
+  onSelectShotElevation: (elev: ShotElevation) => void;
   onSelectDeliveryType: (type: DeliveryType) => void;
   onSelectDeliveryLength: (len: DeliveryLength) => void;
   onSelectPaceSpeedKph: (kph: number) => void;
@@ -169,10 +178,14 @@ export const GameHud: React.FC<GameHudProps> = ({
   selectedDeliveryLength,
   selectedPaceSpeedKph,
   selectedSpinDegree,
+  selectedShotPowerPct,
+  selectedShotElevation,
   drsTimeLeftSec,
   bowlerChallengeTimeLeftSec,
   lastOutcomeBanner,
   onSelectShot,
+  onSelectShotPowerPct,
+  onSelectShotElevation,
   onSelectDeliveryType,
   onSelectDeliveryLength,
   onSelectPaceSpeedKph,
@@ -876,25 +889,119 @@ export const GameHud: React.FC<GameHudProps> = ({
         {/* Controls */}
         <div className="max-w-6xl mx-auto">
           {playerBatting ? (
-            <div className="grid grid-cols-4 gap-1.5 sm:gap-2 land:gap-1">
-              {SHOTS_ORDER.map((shot) => {
-                const meta = SHOT_META[shot];
-                return (
+            <div className="space-y-1.5 sm:space-y-2 land:space-y-1">
+              {/* Batting Control Bar: Grounded vs Lofted Elevation Toggle + Shot Power % */}
+              <div className="flex flex-col sm:flex-row land:flex-row sm:items-center land:items-center justify-between gap-1.5 sm:gap-2 land:gap-1.5">
+                {/* Grounded vs Lofted Toggle */}
+                <div
+                  data-testid="shot-elevation-toggle"
+                  role="group"
+                  aria-label="Shot elevation"
+                  className="inline-flex items-center p-0.5 rounded-lg bg-[#08132b] border border-cyan-500/40 shrink-0 self-start sm:self-auto"
+                >
                   <button
-                    key={shot}
                     type="button"
+                    data-testid="elevation-grounded-btn"
                     disabled={controlsLocked}
-                    onClick={() => onSelectShot(shot)}
-                    title={meta.description}
-                    className={`min-h-[44px] sm:min-h-[46px] land:min-h-[32px] py-2 land:py-1 px-1.5 sm:py-2.5 sm:px-3 rounded-lg bg-[#08132b] border ${meta.border} ${meta.text} font-semibold tracking-wider text-[11px] sm:text-sm land:text-xs transition-colors flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-amber-400`}
+                    aria-pressed={selectedShotElevation === 'grounded'}
+                    onClick={() => onSelectShotElevation('grounded')}
+                    title="Play shots along the ground for safe placement (Key G)"
+                    className={`px-2.5 sm:px-3 land:px-2 py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+                      selectedShotElevation === 'grounded'
+                        ? 'bg-emerald-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
                   >
-                    <span>{meta.label}</span>
-                    <span className="hidden md:inline land:!hidden text-[10px] text-slate-400 font-mono-num">
-                      [{meta.keyHint}]
-                    </span>
+                    Grounded [G]
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    data-testid="elevation-lofted-btn"
+                    disabled={controlsLocked}
+                    aria-pressed={selectedShotElevation === 'lofted'}
+                    onClick={() => onSelectShotElevation('lofted')}
+                    title="Loft shots over the infield for big boundaries & sixes (Key L)"
+                    className={`px-2.5 sm:px-3 land:px-2 py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
+                      selectedShotElevation === 'lofted'
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Lofted [L]
+                  </button>
+                </div>
+
+                {/* Shot Power % Controller */}
+                <div
+                  data-testid="shot-power-controller"
+                  className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-1.5 sm:gap-2 land:gap-1.5 flex-1 px-2 sm:px-2.5 land:px-2 py-1 sm:py-1.5 land:py-0.5 rounded-lg bg-[#08132b] border border-cyan-500/40 min-w-0"
+                >
+                  <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                    <span className="text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                      Power
+                    </span>
+                    <span
+                      data-testid="shot-power-value"
+                      className="font-mono-num text-[11px] sm:text-xs land:text-[11px] font-bold px-2 py-0.5 land:py-0 rounded bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 tabular-nums whitespace-nowrap"
+                    >
+                      {selectedShotPowerPct}% · {getShotPowerLabel(selectedShotPowerPct)}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 sm:gap-2 flex-1 justify-end min-w-[140px]">
+                    <input
+                      type="range"
+                      min={SHOT_POWER_MIN}
+                      max={SHOT_POWER_MAX}
+                      step={5}
+                      value={selectedShotPowerPct}
+                      disabled={controlsLocked}
+                      aria-label="Batting shot power percentage"
+                      data-testid="shot-power-slider"
+                      onChange={(e) => onSelectShotPowerPct(Number(e.target.value))}
+                      className="flex-1 sm:flex-initial w-full sm:max-w-[160px] land:max-w-[100px] accent-amber-400 cursor-pointer disabled:opacity-45"
+                    />
+                    <div className="flex items-center gap-1 shrink-0">
+                      {SHOT_POWER_PRESETS.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={controlsLocked}
+                          data-testid={`shot-power-preset-${preset}`}
+                          onClick={() => onSelectShotPowerPct(preset)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono-num font-bold border transition-colors cursor-pointer disabled:opacity-45 ${
+                            selectedShotPowerPct === preset
+                              ? 'bg-amber-400 text-slate-950 border-amber-300'
+                              : 'bg-[#0b1838] border-slate-600/70 text-slate-300 hover:border-amber-400/70'
+                          }`}
+                        >
+                          {preset}%
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-4 gap-1.5 sm:gap-2 land:gap-1">
+                {SHOTS_ORDER.map((shot) => {
+                  const meta = SHOT_META[shot];
+                  return (
+                    <button
+                      key={shot}
+                      type="button"
+                      disabled={controlsLocked}
+                      onClick={() => onSelectShot(shot)}
+                      title={`${meta.description} (${selectedShotElevation === 'lofted' ? 'Lofted' : 'Grounded'} · ${selectedShotPowerPct}% power)`}
+                      className={`min-h-[38px] sm:min-h-[44px] land:min-h-[30px] py-1.5 land:py-1 px-1.5 sm:py-2 sm:px-3 rounded-lg bg-[#08132b] border ${meta.border} ${meta.text} font-semibold tracking-wider text-[11px] sm:text-sm land:text-xs transition-colors flex items-center justify-center gap-1.5 sm:gap-2 whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-amber-400`}
+                    >
+                      <span>{meta.label}</span>
+                      <span className="hidden md:inline land:!hidden text-[10px] text-slate-400 font-mono-num">
+                        [{meta.keyHint}]
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           ) : (
             <div className="space-y-1.5 sm:space-y-2 land:space-y-1">

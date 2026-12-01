@@ -1140,10 +1140,21 @@ export const StadiumCanvas: React.FC<StadiumCanvasProps> = ({
             const maxDistY = ry * 0.95 * resolution.hitDistanceFactor * wetSlowFactor;
             ballX = batContactX + Math.cos(canvasAngle) * maxDistX * eased;
             ballY = batContactY + Math.sin(canvasAngle) * maxDistY * eased;
+            const isAerialBall =
+              resolution.isBoundarySix ||
+              (resolution.shotElevation === 'lofted' && resolution.runs >= 1);
             ballShadowX = ballX + 2;
-            ballShadowY = ballY + (resolution.isBoundarySix ? 6 + Math.sin(f * Math.PI) * 14 : 5);
+            ballShadowY =
+              ballY +
+              (resolution.isBoundarySix
+                ? 6 + Math.sin(f * Math.PI) * 14
+                : isAerialBall
+                ? 5 + Math.sin(f * Math.PI) * 9
+                : 5);
             if (resolution.isBoundarySix) {
               ballRadius = 4.2 + Math.sin(f * Math.PI) * 4.2;
+            } else if (isAerialBall) {
+              ballRadius = 4.2 + Math.sin(f * Math.PI) * 2.6;
             }
           }
 
