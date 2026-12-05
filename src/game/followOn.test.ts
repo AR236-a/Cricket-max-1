@@ -74,47 +74,47 @@ function setupTwoInningsTestState(params: {
   return state;
 }
 
-test('MCC Law 14.1 minimum follow-on lead thresholds match official match durations', () => {
-  assert.equal(TEST_FOLLOW_ON_LEAD_THRESHOLD, 200);
-  assert.equal(getFollowOnMinimumLead(5), 200);
-  assert.equal(getFollowOnMinimumLead(6), 200);
-  assert.equal(getFollowOnMinimumLead(4), 150);
-  assert.equal(getFollowOnMinimumLead(3), 150);
+test('Follow-on minimum lead threshold is 100 runs for multi-day Tests and 75 for 1-day matches', () => {
+  assert.equal(TEST_FOLLOW_ON_LEAD_THRESHOLD, 100);
+  assert.equal(getFollowOnMinimumLead(5), 100);
+  assert.equal(getFollowOnMinimumLead(6), 100);
+  assert.equal(getFollowOnMinimumLead(4), 100);
+  assert.equal(getFollowOnMinimumLead(3), 100);
   assert.equal(getFollowOnMinimumLead(2), 100);
   assert.equal(getFollowOnMinimumLead(1), 75);
 });
 
-test('5-day Test follow-on requires >= 200 run lead: 199 ineligible, 200 eligible', () => {
-  // 199 run lead -> NOT eligible
-  const state199 = setupTwoInningsTestState({ inn1Runs: 450, inn2Runs: 251 });
-  const eval199 = evaluateFollowOnEligibility(state199);
-  assert.equal(eval199.eligible, false);
-  assert.equal(eval199.minimumLead, 200);
+test('5-day Test follow-on requires >= 100 run lead: 99 ineligible, 100 eligible', () => {
+  // 99 run lead -> NOT eligible
+  const state99 = setupTwoInningsTestState({ inn1Runs: 350, inn2Runs: 251 });
+  const eval99 = evaluateFollowOnEligibility(state99);
+  assert.equal(eval99.eligible, false);
+  assert.equal(eval99.minimumLead, 100);
 
-  const after10th199 = applyDeliveryToMatch(
-    state199,
+  const after10th99 = applyDeliveryToMatch(
+    state99,
     makeResolution({ isWicket: true, wicketKind: 'Bowled', ballSymbol: 'W' })
   );
-  assert.equal(after10th199.enteredInningsBreak, true);
-  assert.equal(after10th199.nextState.followOnEligible, false);
-  assert.equal(after10th199.nextState.followOnDecision, undefined);
+  assert.equal(after10th99.enteredInningsBreak, true);
+  assert.equal(after10th99.nextState.followOnEligible, false);
+  assert.equal(after10th99.nextState.followOnDecision, undefined);
 
-  // 200 run lead -> ELIGIBLE (exact boundary)
-  const state200 = setupTwoInningsTestState({ inn1Runs: 450, inn2Runs: 250 });
-  const eval200 = evaluateFollowOnEligibility(state200);
-  assert.equal(eval200.eligible, true);
-  assert.equal(eval200.deficit, 200);
-  assert.equal(eval200.enforcingTeamId, 'ind');
-  assert.equal(eval200.followingOnTeamId, 'aus');
+  // 100 run lead -> ELIGIBLE (exact boundary)
+  const state100 = setupTwoInningsTestState({ inn1Runs: 350, inn2Runs: 250 });
+  const eval100 = evaluateFollowOnEligibility(state100);
+  assert.equal(eval100.eligible, true);
+  assert.equal(eval100.deficit, 100);
+  assert.equal(eval100.enforcingTeamId, 'ind');
+  assert.equal(eval100.followingOnTeamId, 'aus');
 
-  const after10th200 = applyDeliveryToMatch(
-    state200,
+  const after10th100 = applyDeliveryToMatch(
+    state100,
     makeResolution({ isWicket: true, wicketKind: 'Bowled', ballSymbol: 'W' })
   );
-  assert.equal(after10th200.enteredInningsBreak, true);
-  assert.equal(after10th200.nextState.followOnEligible, true);
-  assert.equal(after10th200.nextState.followOnDeficit, 200);
-  assert.equal(after10th200.nextState.followOnDecision, 'pending');
+  assert.equal(after10th100.enteredInningsBreak, true);
+  assert.equal(after10th100.nextState.followOnEligible, true);
+  assert.equal(after10th100.nextState.followOnDeficit, 100);
+  assert.equal(after10th100.nextState.followOnDecision, 'pending');
 });
 
 test('Team 2 leading after Innings 2 never triggers follow-on', () => {
@@ -133,16 +133,16 @@ test('Team 2 leading after Innings 2 never triggers follow-on', () => {
   assert.equal(inn3.followOnEnforced, false);
 });
 
-test('Innings 2 declaration with >= 200 run deficit also triggers follow-on eligibility', () => {
+test('Innings 2 declaration with >= 100 run deficit also triggers follow-on eligibility', () => {
   const stateDecl = setupTwoInningsTestState({
-    inn1Runs: 500,
+    inn1Runs: 400,
     inn2Runs: 280,
     inn2Wickets: 7,
   });
   const dec = declareTestInnings(stateDecl);
   assert.equal(dec.enteredInningsBreak, true);
   assert.equal(dec.nextState.followOnEligible, true);
-  assert.equal(dec.nextState.followOnDeficit, 220);
+  assert.equal(dec.nextState.followOnDeficit, 120);
   assert.equal(dec.nextState.followOnDecision, 'pending');
 });
 

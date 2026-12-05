@@ -995,7 +995,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
               <h3 className="font-display text-lg tracking-wider text-amber-400 mb-2">BATTING</h3>
               <ul className="space-y-1.5 text-slate-300 text-xs sm:text-sm">
                 <li>• Choose your shot type from 8 different shots (Keys 1–8)</li>
-                <li>• Adjust <span className="text-cyan-300 font-semibold">Power %</span> (10%–100%) and toggle <span className="text-emerald-300 font-semibold">Grounded [G]</span> or <span className="text-amber-300 font-semibold">Lofted [L]</span> for any stroke</li>
+                <li>• Adjust <span className="text-cyan-300 font-semibold">Power %</span> (10%–100%) and toggle <span className="text-emerald-300 font-semibold">Grounded [G]</span> (no caught-out risk) or <span className="text-amber-300 font-semibold">Lofted [L]</span> for any stroke</li>
                 <li>• <span className="text-emerald-400 font-semibold">DRIVE</span> = Off/On side, good for full balls</li>
                 <li>• <span className="text-amber-400 font-semibold">PULL</span> = Powerful, great vs short balls</li>
                 <li>• <span className="text-purple-400 font-semibold">SWEEP</span> = Effective vs spin</li>
@@ -1015,7 +1015,7 @@ export const MenuFlow: React.FC<MenuFlowProps> = ({
                 <li>• Pitch Conditions: Hard (bounce/boundaries), Green (seam/swing), Dry (sharp spin)</li>
                 <li>• Weather Shifts: Overcast boosts swing, Windy adds drift, Humid brings dew, Drizzle lowers visibility</li>
                 <li>• Rain & DLS: Select 100%, 75%, 50%, 25%, or 0% rain chance — rain reduces overs & recalculates target via DLS</li>
-                <li>• Test Follow-On (MCC Law 14): Leading by 200+ runs after both 1st innings gives the captain the option to enforce the follow-on</li>
+                <li>• Test Follow-On: Leading by 100+ runs after both 1st innings gives the captain the option to enforce the follow-on</li>
               </ul>
             </section>
 

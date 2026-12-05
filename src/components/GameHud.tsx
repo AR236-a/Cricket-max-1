@@ -27,6 +27,7 @@ import {
   SPIN_DEGREE_PRESETS,
   SPIN_DELIVERY_TYPES,
   TEST_BALL_META,
+  TEST_FOLLOW_ON_LEAD_THRESHOLD,
   WEATHER_META,
 } from '../game/cricketEngine';
 import {
@@ -905,7 +906,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                     disabled={controlsLocked}
                     aria-pressed={selectedShotElevation === 'grounded'}
                     onClick={() => onSelectShotElevation('grounded')}
-                    title="Play shots along the ground for safe placement (Key G)"
+                    title="Play shots along the ground for safe placement — no caught-out risk (Key G)"
                     className={`px-2.5 sm:px-3 land:px-2 py-1 land:py-0.5 rounded-md text-[10px] sm:text-[11px] land:text-[10px] font-bold uppercase tracking-wider transition-colors whitespace-nowrap cursor-pointer disabled:opacity-45 ${
                       selectedShotElevation === 'grounded'
                         ? 'bg-emerald-400 text-slate-950'
@@ -2479,7 +2480,7 @@ export const GameHud: React.FC<GameHudProps> = ({
                       Follow-On Available · Law 14
                     </span>
                     <span className="font-mono-num text-[11px] font-bold text-emerald-300">
-                      Lead {followOnDeficit} (≥200)
+                      Lead {followOnDeficit} (≥{TEST_FOLLOW_ON_LEAD_THRESHOLD})
                     </span>
                   </div>
                   {userDecidesFollowOn ? (

@@ -10,7 +10,7 @@ import {
   SHOT_POWER_MIN,
 } from './cricketEngine';
 import { parseMatchSession, SavedMatchSession, serializeMatchSession } from './matchStorage';
-import { ShotType } from './types';
+import { DeliveryType, ShotType } from './types';
 
 function makeDeterministicRng(seed: number): () => number {
   let state = seed >>> 0;
@@ -203,6 +203,77 @@ test('hitDistanceFactor scales upward with higher shotPowerPct on non-boundary s
 
   assert.ok(lowCount > 0 && highCount > 0);
   assert.ok(highRunsDistSum / highCount > lowRunsDistSum / lowCount);
+});
+
+test('playing a grounded shot eliminates Caught dismissals across all shots and delivery types', () => {
+  const deliveries: DeliveryType[] = [
+    'fast',
+    'swing',
+    'seam',
+    'yorker',
+    'bouncer',
+    'off_spin',
+    'leg_spin',
+    'googly',
+    'doosra',
+    'arm_ball',
+    'carrom',
+  ];
+  const shots: ShotType[] = ['drive', 'pull', 'sweep', 'cut', 'loft', 'defend', 'flick', 'hook'];
+  const rng = makeDeterministicRng(20261205);
+
+  let groundedWickets = 0;
+  let groundedCaught = 0;
+
+  for (const deliveryType of deliveries) {
+    for (const shot of shots) {
+      for (let i = 0; i < 40; i += 1) {
+        const res = resolveDelivery({
+          shot,
+          deliveryType,
+          deliveryLength: deliveryType === 'yorker' ? 'full' : deliveryType === 'bouncer' ? 'short' : 'good',
+          difficulty: 'hard',
+          playerIsBatting: true,
+          strikerName: 'Virat Kohli',
+          bowlerName: 'Pat Cummins',
+          format: 'limited',
+          pitchCondition: 'green',
+          shotPowerPct: 100,
+          shotElevation: 'grounded',
+          rng,
+        });
+        if (res.isWicket) {
+          groundedWickets += 1;
+          if (res.wicketKind === 'Caught') groundedCaught += 1;
+        }
+      }
+    }
+  }
+
+  assert.ok(groundedWickets > 50, 'Expected non-caught dismissals (Bowled/LBW/Stumped) to still occur');
+  assert.equal(groundedCaught, 0, 'Grounded shots must have 0% chance of Caught dismissal');
+
+  // Verify lofted shots still allow Caught dismissals
+  const loftRng = makeDeterministicRng(7777);
+  let loftedCaught = 0;
+  for (let i = 0; i < 200; i += 1) {
+    const res = resolveDelivery({
+      shot: 'drive',
+      deliveryType: 'swing',
+      deliveryLength: 'good',
+      difficulty: 'hard',
+      playerIsBatting: true,
+      strikerName: 'Virat Kohli',
+      bowlerName: 'Pat Cummins',
+      format: 'limited',
+      pitchCondition: 'green',
+      shotPowerPct: 100,
+      shotElevation: 'lofted',
+      rng: loftRng,
+    });
+    if (res.isWicket && res.wicketKind === 'Caught') loftedCaught += 1;
+  }
+  assert.ok(loftedCaught > 0, 'Lofted shots should still have Caught dismissal risk');
 });
 
 test('matchStorage preserves selectedShotPowerPct and selectedShotElevation across serialization', () => {

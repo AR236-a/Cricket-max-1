@@ -560,13 +560,11 @@ export function getTestLeadText(state: MatchState): string | null {
   return `Scores level`;
 }
 
-// MCC Law 14 (The Follow-On): minimum first-innings lead required by scheduled match days
-export const TEST_FOLLOW_ON_LEAD_THRESHOLD = 200;
+// Follow-On threshold: minimum first-innings lead required (100 runs in Test matches)
+export const TEST_FOLLOW_ON_LEAD_THRESHOLD = 100;
 
 export function getFollowOnMinimumLead(matchDays: number = 5): number {
-  if (matchDays >= 5) return 200;
-  if (matchDays >= 3) return 150;
-  if (matchDays >= 2) return 100;
+  if (matchDays >= 2) return TEST_FOLLOW_ON_LEAD_THRESHOLD;
   return 75;
 }
 
@@ -608,13 +606,13 @@ export function shouldAiEnforceFollowOn(
 ): boolean {
   const info = evaluateFollowOnEligibility(state);
   if (!info.eligible) return false;
-  // Day 5 or commanding lead (>= 250): enforce follow-on to push for an innings/time victory
-  if (state.currentDay >= 5 || info.deficit >= 250) {
+  // Day 5 or commanding lead (>= 150): enforce follow-on to push for an innings/time victory
+  if (state.currentDay >= 5 || info.deficit >= 150) {
     return true;
   }
   const inn2Overs = Math.floor((state.innings2?.ballsBowled ?? 0) / 6);
-  // If bowlers just bowled a marathon (> 105 overs) on Days 1-3 with marginal lead (< 240), occasionally rest bowlers
-  if (state.currentDay <= 3 && inn2Overs >= 105 && info.deficit < 240) {
+  // If bowlers just bowled a marathon (> 105 overs) on Days 1-3 with marginal lead (< 140), occasionally rest bowlers
+  if (state.currentDay <= 3 && inn2Overs >= 105 && info.deficit < 140) {
     return rng() < 0.4;
   }
   return rng() < 0.85;
@@ -1109,15 +1107,16 @@ export function resolveDelivery(params: {
     runs = 6;
   }
 
+  // Grounded shots keep the ball along the carpet and eliminate Caught dismissals
   const wicketKinds: WicketKind[] =
-    deliveryType === 'yorker' || deliveryType === 'fast' || deliveryType === 'arm_ball'
+    appliedShotElevation === 'grounded'
+      ? spin && deliveryType !== 'arm_ball'
+        ? ['Bowled', 'LBW', 'Stumped']
+        : ['Bowled', 'LBW']
+      : deliveryType === 'yorker' || deliveryType === 'fast' || deliveryType === 'arm_ball'
       ? ['Bowled', 'LBW', 'Caught']
       : spin
-      ? appliedShotElevation === 'grounded'
-        ? ['Bowled', 'LBW', 'Stumped', 'Caught']
-        : ['Caught', 'Caught', 'Stumped', 'Bowled', 'LBW']
-      : appliedShotElevation === 'grounded'
-      ? ['Bowled', 'LBW', 'Caught']
+      ? ['Caught', 'Caught', 'Stumped', 'Bowled', 'LBW']
       : ['Caught', 'Caught', 'Bowled', 'LBW'];
   const wicketKind = isWicket
     ? wicketKinds[Math.floor(rng() * wicketKinds.length)]
